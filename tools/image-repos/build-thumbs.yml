@@ -105,6 +105,8 @@ jobs:
                       uploaded_at.update(dates)
           except FileNotFoundError:
               pass
+          except json.JSONDecodeError as e:
+              print(f'::warning file=files.json::Invalid JSON ({e}); upload dates will be rebuilt from Git history.')
 
           try:
               with open('upload_dates.json', encoding='utf-8') as f:
@@ -113,6 +115,8 @@ jobs:
                   uploaded_at.update(previous_dates)
           except FileNotFoundError:
               pass
+          except json.JSONDecodeError as e:
+              print(f'::warning file=upload_dates.json::Invalid JSON ({e}); upload dates will be rebuilt from Git history.')
 
           with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as f:
               event = json.load(f)
