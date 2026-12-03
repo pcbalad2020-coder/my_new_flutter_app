@@ -101,6 +101,8 @@ class AdminService {
     if (sha == null) return null;
 
     List<String> names = [];
+    final uploadedAt = <String, String>{};
+    var hasThumbs = false;
     try {
       final decoded = jsonDecode(utf8.decode(base64Decode(encoded)));
       if (decoded is List) {
@@ -109,10 +111,83 @@ class AdminService {
         // ✅ صيغة الـ workflow الجديدة: {"thumbs":true,"files":[...]}
         final list = decoded['files'] as List? ?? [];
         names = list.map((e) => e.toString()).toList();
+        hasThumbs = decoded['thumbs'] == true;
+        final dates = decoded['uploadedAt'];
+        if (dates is Map) {
+          for (final entry in dates.entries) {
+            if (entry.key is String && entry.value is String) {
+              uploadedAt[entry.key as String] = entry.value as String;
+            }
+          }
+        }
       }
     } catch (_) {}
 
-    return {'sha': sha, 'names': names};
+    return {
+      'sha': sha,
+      'names': names,
+      'uploadedAt': uploadedAt,
+      'thumbs': hasThumbs,
+    };
+  }
+
+  static Future<Map<String, dynamic>?> _readUploadDates(
+      String token, String repo) async {
+    final res = await _dio(token).get(
+      '/repos/${AdminConfig.owner}/$repo/contents/upload_dates.json',
+      queryParameters: {'ref': AdminConfig.branch},
+    );
+    if (res.statusCode == 404) return null;
+    if (res.statusCode != 200 || res.data is! Map) {
+      throw StateError('تعذّرت قراءة تواريخ الرفع (${res.statusCode})');
+    }
+
+    final encoded = (res.data['content'] as String? ?? '').replaceAll('\n', '');
+    final sha = res.data['sha'] as String?;
+    if (sha == null) {
+      throw const FormatException('ملف upload_dates.json بلا SHA');
+    }
+
+    final decoded = jsonDecode(utf8.decode(base64Decode(encoded)));
+    if (decoded is! Map) {
+      throw const FormatException('صيغة upload_dates.json غير صالحة');
+    }
+    final dates = <String, String>{};
+    for (final entry in decoded.entries) {
+      if (entry.key is String && entry.value is String) {
+        dates[entry.key as String] = entry.value as String;
+      }
+    }
+    return {'sha': sha, 'dates': dates};
+  }
+
+  static Future<String?> _saveUploadDate(
+      String token, String repo, String fileName, String uploadedAt) async {
+    try {
+      final current = await _readUploadDates(token, repo);
+      final dates = <String, String>{};
+      final previousDates = current?['dates'];
+      if (previousDates is Map<String, String>) dates.addAll(previousDates);
+      dates[fileName] = uploadedAt;
+
+      final res = await _dio(token).put(
+        '/repos/${AdminConfig.owner}/$repo/contents/upload_dates.json',
+        data: {
+          'message': 'update upload dates ($fileName)',
+          'content': base64Encode(utf8.encode(jsonEncode(dates))),
+          if (current != null) 'sha': current['sha'],
+          'branch': AdminConfig.branch,
+        },
+      );
+      if (res.statusCode != 200 && res.statusCode != 201) {
+        final message = res.data is Map ? res.data['message'] : '';
+        return 'فشل تحديث تواريخ الرفع (${res.statusCode}) $message';
+      }
+      return null;
+    } catch (e) {
+      AppLogger.error('❌ Failed to save upload date for $repo/$fileName: $e');
+      return e.toString();
+    }
   }
 
   /// ✅ قراءة أسماء الصور الموجودة فعلياً في المستودع.
@@ -230,8 +305,18 @@ class AdminService {
         return AdminResult(false, 'فشل رفع الصورة ($code) $msg');
       }
 
+      final uploadedAtIso = DateTime.now().toUtc().toIso8601String();
+      final uploadDateError =
+          await _saveUploadDate(token, repo, fileName, uploadedAtIso);
+
       // تحديث files.json — أو إنشاؤه من الصفر إن كان مفقوداً
       final updated = _sorted({...known, fileName}.toList());
+      final uploadedAt = <String, String>{};
+      final previousUploadDates = manifest?['uploadedAt'];
+      if (previousUploadDates is Map<String, String>) {
+        uploadedAt.addAll(previousUploadDates);
+      }
+      uploadedAt[fileName] = uploadedAtIso;
       final res = await _dio(token).put(
         '/repos/${AdminConfig.owner}/$repo/contents/files.json',
         data: {
@@ -239,7 +324,11 @@ class AdminService {
               ? 'create files.json via admin panel'
               : 'update files.json ($fileName)',
           'content': base64Encode(
-              utf8.encode(const JsonEncoder.withIndent('').convert(updated))),
+              utf8.encode(const JsonEncoder.withIndent('').convert({
+            'thumbs': manifest?['thumbs'] == true,
+            'files': updated,
+            'uploadedAt': uploadedAt,
+          }))),
           // sha مطلوب للتحديث فقط ويجب ألا يُرسل عند الإنشاء
           if (manifest != null) 'sha': manifest['sha'],
           'branch': AdminConfig.branch,
@@ -248,8 +337,11 @@ class AdminService {
 
       if (res.statusCode != 200 && res.statusCode != 201) {
         final msg = res.data is Map ? res.data['message'] : '';
-        return AdminResult(
-            true, 'رُفعت "$fileName" ✅ لكن تحديث files.json فشل ($msg)');
+        final datesMessage = uploadDateError == null
+            ? ''
+            : ' كما فشل حفظ تاريخ الرفع: $uploadDateError';
+        return AdminResult(true,
+            'رُفعت "$fileName" ✅ لكن تحديث files.json فشل ($msg)$datesMessage');
       }
 
       return AdminResult(
@@ -450,7 +542,8 @@ class AdminService {
 
       if (res.statusCode != 200 && res.statusCode != 201) {
         final msg = res.data is Map ? res.data['message'] : '';
-        return AdminResult(false, 'فشل حفظ التذكير اليومي (${res.statusCode}) $msg');
+        return AdminResult(
+            false, 'فشل حفظ التذكير اليومي (${res.statusCode}) $msg');
       }
 
       GitHubService.clearDailyReminderCache();
@@ -995,14 +1088,13 @@ class _PromoTabState extends State<_PromoTab> {
                     color: Colors.blueAccent.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Row(children: [
-                    const Icon(Icons.image_outlined,
+                  child: const Row(children: [
+                    Icon(Icons.image_outlined,
                         color: Colors.blueAccent, size: 18),
-                    const SizedBox(width: 8),
+                    SizedBox(width: 8),
                     Expanded(
                       child: Text('الصورة الحالية محفوظة',
-                          style: const TextStyle(
-                              color: Colors.white, fontSize: 12)),
+                          style: TextStyle(color: Colors.white, fontSize: 12)),
                     ),
                   ]),
                 ),
@@ -1470,8 +1562,7 @@ class _DailyReminderCardState extends State<_DailyReminderCard> {
     if (_loading) {
       return const Center(
           child: Padding(
-              padding: EdgeInsets.all(24),
-              child: CircularProgressIndicator()));
+              padding: EdgeInsets.all(24), child: CircularProgressIndicator()));
     }
     return _AdminPanelBox(
       child: Column(
@@ -1500,7 +1591,8 @@ class _DailyReminderCardState extends State<_DailyReminderCard> {
               'اليدوي أعلاه.',
               style: TextStyle(color: Colors.grey[400], fontSize: 12)),
           const SizedBox(height: 16),
-          const Text('☀️ إشعار الظهر', style: TextStyle(color: Colors.blueAccent)),
+          const Text('☀️ إشعار الظهر',
+              style: TextStyle(color: Colors.blueAccent)),
           const SizedBox(height: 8),
           TextField(
             controller: _noonTitleCtrl,
@@ -1519,15 +1611,15 @@ class _DailyReminderCardState extends State<_DailyReminderCard> {
                 border: OutlineInputBorder(), labelText: 'نص إشعار الظهر'),
           ),
           const SizedBox(height: 16),
-          const Text('🌙 إشعار المساء', style: TextStyle(color: Colors.blueAccent)),
+          const Text('🌙 إشعار المساء',
+              style: TextStyle(color: Colors.blueAccent)),
           const SizedBox(height: 8),
           TextField(
             controller: _nightTitleCtrl,
             maxLength: 60,
             style: const TextStyle(color: Colors.white),
             decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                labelText: 'عنوان إشعار المساء'),
+                border: OutlineInputBorder(), labelText: 'عنوان إشعار المساء'),
           ),
           const SizedBox(height: 8),
           TextField(

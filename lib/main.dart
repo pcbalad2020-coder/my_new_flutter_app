@@ -458,9 +458,6 @@ class GalleryPermission {
       return status.isGranted || status.isLimited;
     }
     final sdkInt = await _androidSdkInt();
-    if (sdkInt >= 33) {
-      return (await Permission.photos.status).isGranted;
-    }
     if (sdkInt >= 29) return true; // Scoped Storage
     return (await Permission.storage.status).isGranted;
   }
@@ -476,10 +473,10 @@ class GalleryPermission {
           : GalleryPermissionResult.denied;
     }
     final sdkInt = await _androidSdkInt();
-    if (sdkInt >= 29 && sdkInt < 33) {
+    if (sdkInt >= 29) {
       return GalleryPermissionResult.granted;
     }
-    final permission = sdkInt >= 33 ? Permission.photos : Permission.storage;
+    const permission = Permission.storage;
 
     if (await permission.status.isPermanentlyDenied) {
       return GalleryPermissionResult.permanentlyDenied;
@@ -502,9 +499,6 @@ class GalleryPermission {
       return (await Permission.photos.status).isPermanentlyDenied;
     }
     final sdkInt = await _androidSdkInt();
-    if (sdkInt >= 33) {
-      return (await Permission.photos.status).isPermanentlyDenied;
-    }
     if (sdkInt >= 29) return false;
     return (await Permission.storage.status).isPermanentlyDenied;
   }
@@ -888,7 +882,7 @@ class WallpaperModel {
   final String repository;
   final int width;
   final int height;
-  final DateTime uploadedAt;
+  final DateTime? uploadedAt;
 
   const WallpaperModel({
     required this.id,
@@ -900,7 +894,7 @@ class WallpaperModel {
     required this.repository,
     required this.width,
     required this.height,
-    required this.uploadedAt,
+    this.uploadedAt,
   });
 
   Map<String, dynamic> toJson() => {
@@ -913,7 +907,8 @@ class WallpaperModel {
         'repository': repository,
         'width': width,
         'height': height,
-        'uploadedAt': uploadedAt.toIso8601String(),
+        'uploadedAt': uploadedAt?.toIso8601String(),
+        'hasUploadDate': uploadedAt != null,
       };
 
   factory WallpaperModel.fromJson(Map<String, dynamic> json) => WallpaperModel(
@@ -926,11 +921,25 @@ class WallpaperModel {
         repository: json['repository'] as String? ?? '',
         width: json['width'] as int? ?? 1080,
         height: json['height'] as int? ?? 1920,
-        uploadedAt: DateTime.tryParse(json['uploadedAt'] as String? ?? '') ??
-            DateTime.now(),
+        uploadedAt: json['hasUploadDate'] == true
+            ? DateTime.tryParse(json['uploadedAt'] as String? ?? '')
+            : null,
       );
 
   bool get isLandscape => width > height;
+
+  bool get isNewlyUploaded {
+    final date = uploadedAt;
+    if (date == null) return false;
+    final age = DateTime.now().toUtc().difference(date.toUtc());
+    return !age.isNegative && age < const Duration(days: 30);
+  }
+
+  String? get cardLabel {
+    if (isNewlyUploaded) return 'جديد';
+    if (RegExp(r'^[0-9]+$').hasMatch(title.trim())) return null;
+    return title;
+  }
 
   /// ✅ يُحسب وقت العرض لا وقت الإنشاء: لو تبيّن أن وسيط الضغط غير متاح على
   /// شبكة المستخدم يعود تلقائياً للرابط الأصلي بلا حاجة لإعادة جلب أي شيء،
@@ -1276,6 +1285,7 @@ class GitHubService {
         owner: _owner, repo: repoName, branch: _branch, path: 'files.json');
     final response = await _rawDio.get(
       url,
+      queryParameters: {'v': DateTime.now().millisecondsSinceEpoch},
       options: Options(responseType: ResponseType.plain),
     );
     if (response.statusCode != 200 || response.data == null) return [];
@@ -1287,6 +1297,44 @@ class GitHubService {
 
     // ✅ يضع الـ workflow العلامة thumbs:true بعد توليد مجلد المصغّرات
     final hasThumbs = decoded is Map && decoded['thumbs'] == true;
+    final uploadedAtByPath = <String, String>{};
+    if (decoded is Map && decoded['uploadedAt'] is Map) {
+      final dates = decoded['uploadedAt'] as Map;
+      for (final entry in dates.entries) {
+        if (entry.key is String && entry.value is String) {
+          uploadedAtByPath[entry.key as String] = entry.value as String;
+        }
+      }
+    }
+
+    try {
+      final datesUrl = _toRawGithub(
+          owner: _owner,
+          repo: repoName,
+          branch: _branch,
+          path: 'upload_dates.json');
+      final datesResponse = await _rawDio.get(
+        datesUrl,
+        queryParameters: {'v': DateTime.now().millisecondsSinceEpoch},
+        options: Options(
+          responseType: ResponseType.plain,
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+      if (datesResponse.statusCode == 200 && datesResponse.data != null) {
+        final dates = jsonDecode(datesResponse.data.toString());
+        if (dates is Map) {
+          for (final entry in dates.entries) {
+            if (entry.key is String && entry.value is String) {
+              uploadedAtByPath.putIfAbsent(
+                  entry.key as String, () => entry.value as String);
+            }
+          }
+        }
+      }
+    } catch (e) {
+      AppLogger.warning('⚠️ Upload dates unavailable for $repoName: $e');
+    }
 
     return rawList.map((e) => e.toString()).where((path) {
       final lower = path.toLowerCase();
@@ -1298,8 +1346,10 @@ class GitHubService {
     }).map((path) {
       final clean = path.startsWith('/') ? path.substring(1) : path;
       final fileName = clean.split('/').last;
+      final uploadedAt = uploadedAtByPath[clean] ?? uploadedAtByPath[fileName];
       return {
         'name': fileName,
+        if (uploadedAt is String) 'uploaded_at': uploadedAt,
         'download_url': _toJsDelivr(
             owner: _owner, repo: repoName, branch: _branch, path: clean),
         'raw_url': _toRawGithub(
@@ -1649,11 +1699,13 @@ class GitHubService {
       return seenNames.add(normalized);
     }).toList();
     final is169 = categoryName == '16:9' || categoryName == '16:9 Ratio';
-    final wallpapers = files.map((file) {
+    final loadedWallpapers = files.map((file) {
       final name = file['name'] as String? ?? 'unnamed';
       final jsDelivrUrl = file['download_url'] as String? ?? '';
       final rawUrl = file['raw_url'] as String? ?? '';
       final thumb = file['thumb_url'] as String? ?? '';
+      final uploadedAt =
+          DateTime.tryParse(file['uploaded_at'] as String? ?? '')?.toUtc();
       // ✅ عكس الأولوية بناءً على قياس فعلي: روابط cdn.jsdelivr.net كانت
       // «تتعلّق بلا رد» على شبكة المستخدم (سطور ⌛ Image stalled في اللوج)
       // بينما raw.githubusercontent استجاب فوراً. لذا raw هو الأساسي الآن
@@ -1671,10 +1723,18 @@ class GitHubService {
         repository: repoName,
         width: is169 ? 1920 : 1080,
         height: is169 ? 1080 : 1920,
-        uploadedAt: DateTime.now(),
+        uploadedAt: uploadedAt,
       );
-    }).toList()
+    }).toList();
+    final recentWallpapers = loadedWallpapers
+        .where((wallpaper) => wallpaper.isNewlyUploaded)
+        .toList()
+      ..sort((a, b) => b.uploadedAt!.compareTo(a.uploadedAt!));
+    final otherWallpapers = loadedWallpapers
+        .where((wallpaper) => !wallpaper.isNewlyUploaded)
+        .toList()
       ..shuffle(Random());
+    final wallpapers = [...recentWallpapers, ...otherWallpapers];
 
     // ✅ لا نخزّن نتيجة فارغة: كان الفشل المؤقت (انقطاع لحظي عند الإقلاع)
     // يُخزَّن 6 ساعات فيبقى القسم فارغاً حتى لو عاد الإنترنت.
@@ -2069,10 +2129,10 @@ class _DownloadProgressDialogState extends State<_DownloadProgressDialog> {
       }
 
       final result = await SaverGallery.saveFile(
-        file: savePath,
-        name: safeTitle,
+        filePath: savePath,
+        fileName: '$safeTitle.jpg',
         androidRelativePath: 'Pictures/4K خلفيات',
-        androidExistNotSave: false,
+        skipIfExists: false,
       );
 
       final tempFile = File(savePath);
@@ -2599,6 +2659,7 @@ class _NetImageState extends State<NetImage> {
   bool _hasSlot = false; // هل نحجز مكاناً في بوابة التنزيل الآن؟
   bool _ready = false; // هل حان دورنا لبدء التحميل؟
   int _loadGeneration = 0;
+  File? _cachedFile;
 
   String get _primary =>
       widget.url.isNotEmpty ? widget.url : widget.fallbackUrl;
@@ -2614,6 +2675,7 @@ class _NetImageState extends State<NetImage> {
   Future<void> _prepareImage(String url) async {
     final generation = ++_loadGeneration;
     _releaseSlot();
+    _cachedFile = null;
 
     final provider = ResizeImage.resizeIfNeeded(
       widget.memWidth,
@@ -2621,21 +2683,26 @@ class _NetImageState extends State<NetImage> {
       CachedNetworkImageProvider(url),
     );
     final memoryHit = PaintingBinding.instance.imageCache.containsKey(provider);
-    var diskHit = false;
+    File? cachedFile;
     if (!memoryHit) {
       try {
-        final file = await CachedNetworkImageProvider.defaultCacheManager
-            .getFileFromCache(url);
-        diskHit = file != null && file.validTill.isAfter(DateTime.now());
+        final file = await _AppImageCacheManager().getFileFromCache(url);
+        // Keep using a locally retained file even after the CDN's short
+        // max-age expires; otherwise each tab switch revalidates it online.
+        if (file != null && await file.file.exists()) {
+          cachedFile = file.file;
+        }
       } catch (e) {
         AppLogger.error('❌ Image cache lookup failed for $url: $e');
       }
     }
 
     if (!mounted || generation != _loadGeneration) return;
-    if (memoryHit || diskHit) {
-      setState(() => _ready = true);
-      _startWatchdog();
+    if (memoryHit || cachedFile != null) {
+      setState(() {
+        _cachedFile = cachedFile;
+        _ready = true;
+      });
       return;
     }
 
@@ -2697,8 +2764,22 @@ class _NetImageState extends State<NetImage> {
     if (!_ready) return const ShimmerLoadingCard();
 
     final url = _useFallback ? widget.fallbackUrl : _primary;
+    final cachedFile = _cachedFile;
+    if (cachedFile != null) {
+      return Image.file(
+        cachedFile,
+        fit: widget.fit,
+        cacheWidth: widget.memWidth,
+        errorBuilder: (context, error, stackTrace) {
+          AppLogger.error('❌ Cached image file failed: $error');
+          return const ImageErrorBox();
+        },
+      );
+    }
+
     return CachedNetworkImage(
       imageUrl: url,
+      cacheManager: _AppImageCacheManager(),
       fit: widget.fit,
       memCacheWidth: widget.memWidth,
       // ✅ أُزيل maxWidthDiskCache: كان يعيد ترميز كل صورة قبل حفظها على
@@ -2831,14 +2912,7 @@ class WallpaperCard extends StatelessWidget {
                 Positioned(
                     bottom: 10,
                     left: 8,
-                    right: 8,
-                    child: Text(wallpaper.title,
-                        style: AppFonts.poppins(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis)),
+                    child: _WallpaperCardCaption(wallpaper: wallpaper)),
                 Positioned(
                     top: 6,
                     right: 6,
@@ -2882,17 +2956,46 @@ class WallpaperCard169 extends StatelessWidget {
               Positioned(
                   bottom: 10,
                   left: 12,
-                  right: 12,
-                  child: Text(wallpaper.title,
-                      style: AppFonts.poppins(
-                          color: Colors.white,
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis)),
+                  child: _WallpaperCardCaption(wallpaper: wallpaper)),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _WallpaperCardCaption extends StatelessWidget {
+  final WallpaperModel wallpaper;
+
+  const _WallpaperCardCaption({required this.wallpaper});
+
+  @override
+  Widget build(BuildContext context) {
+    final label = wallpaper.cardLabel;
+    if (label == null) return const SizedBox.shrink();
+
+    final isNew = wallpaper.isNewlyUploaded;
+    final text = Text(
+      label,
+      style: AppFonts.poppins(
+        color: Colors.white,
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+
+    if (!isNew) return text;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: Colors.blueAccent.withValues(alpha: 0.9),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: text,
       ),
     );
   }
@@ -3679,11 +3782,11 @@ class _WallpaperGridLoaderState extends State<_WallpaperGridLoader>
                 color: Colors.blueAccent,
                 child: widget.isLandscape
                     ? ListView.builder(
+                        scrollCacheExtent: const ScrollCacheExtent.pixels(250),
                         key: PageStorageKey<String>(
                             'list_${widget.categoryName}'),
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
                         itemCount: shown,
-                        cacheExtent: 250,
                         addAutomaticKeepAlives: false,
                         itemBuilder: (context, index) {
                           final heroTag =
@@ -3705,10 +3808,10 @@ class _WallpaperGridLoaderState extends State<_WallpaperGridLoader>
                         },
                       )
                     : GridView.builder(
+                        scrollCacheExtent: const ScrollCacheExtent.pixels(250),
                         key: PageStorageKey<String>(
                             'grid_${widget.categoryName}'),
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-                        cacheExtent: 250,
                         addAutomaticKeepAlives: false,
                         gridDelegate:
                             const SliverGridDelegateWithFixedCrossAxisCount(
@@ -3793,8 +3896,8 @@ class HomeScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CustomScrollView(
+        scrollCacheExtent: const ScrollCacheExtent.pixels(300),
         key: const PageStorageKey<String>('home_scroll'),
-        cacheExtent: 300,
         slivers: [
           SliverAppBar(
             floating: true,
@@ -4816,7 +4919,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
             backgroundColor: Colors.transparent,
             body: CustomScrollView(
               // يبني عناصر أبعد قليلاً عن الشاشة مسبقاً → تمرير أنعم
-              cacheExtent: 600,
+              scrollCacheExtent: const ScrollCacheExtent.pixels(600),
               slivers: [
                 _appBar(provider, visible),
                 if (all.isNotEmpty) ...[
@@ -5259,13 +5362,7 @@ class _FavGridCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(wallpaper.title,
-                      style: AppFonts.poppins(
-                          color: Colors.white,
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis),
+                  _WallpaperCardCaption(wallpaper: wallpaper),
                   Text(wallpaper.category,
                       style: AppFonts.poppins(
                           color: Colors.white60, fontSize: 9.5)),

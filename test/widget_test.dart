@@ -1,6 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:km2apps/main.dart';
 
+WallpaperModel _wallpaper({required String title, DateTime? uploadedAt}) =>
+    WallpaperModel(
+      id: title,
+      title: title,
+      imageUrl: 'https://example.com/$title.jpg',
+      category: 'Nature',
+      repository: 'nature',
+      width: 1080,
+      height: 1920,
+      uploadedAt: uploadedAt,
+    );
+
 void main() {
   group('GitHubService.thumbUrl', () {
     test('returns the original url unchanged while the thumb proxy is disabled',
@@ -53,6 +65,26 @@ void main() {
         uploadedAt: DateTime(2024),
       );
       expect(wallpaper.isLandscape, isFalse);
+    });
+
+    test('shows جديد instead of a numeric title for a recent upload', () {
+      final wallpaper = _wallpaper(
+        title: '42',
+        uploadedAt: DateTime.now().toUtc().subtract(const Duration(days: 29)),
+      );
+
+      expect(wallpaper.cardLabel, 'جديد');
+    });
+
+    test('hides numeric titles when upload date is old or unknown', () {
+      final oldWallpaper = _wallpaper(
+        title: '42',
+        uploadedAt: DateTime.now().toUtc().subtract(const Duration(days: 31)),
+      );
+      final undatedWallpaper = _wallpaper(title: '43');
+
+      expect(oldWallpaper.cardLabel, isNull);
+      expect(undatedWallpaper.cardLabel, isNull);
     });
   });
 }

@@ -4,6 +4,8 @@
 # (All-images, sport, anime_wallpapers, cars, nature, space, imag-16-9)
 # بالمسار: .github/workflows/build-thumbs.yml
 # (واحذف update-files.yml من نفس المستودع إن وُجد، فهذا يقوم بعمله وأكثر)
+# بعد نسخ الملف شغّله مرة واحدة من Actions ← Build thumbs ← Run workflow
+# ليضيف تواريخ الصور الموجودة اعتماداً على سجل Git، بما فيها الصور المرفوعة سابقاً.
 # ───────────────────────────────────────────────────────────────────────────
 # توليد المصغّرات + تحديث files.json تلقائياً
 #
@@ -29,6 +31,7 @@ on:
     branches: [main]
     paths-ignore:
       - 'files.json'
+      - 'upload_dates.json'
       - 'thumbs/**'
       - '.github/**'
   workflow_dispatch:
@@ -46,6 +49,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Install ImageMagick + webp
         run: sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick webp
@@ -90,6 +95,48 @@ jobs:
               seen[stem] = path
               files.append(path)
 
+          uploaded_at = {}
+          try:
+              with open('files.json', encoding='utf-8') as f:
+                  previous_manifest = json.load(f)
+              if isinstance(previous_manifest, dict):
+                  dates = previous_manifest.get('uploadedAt', {})
+                  if isinstance(dates, dict):
+                      uploaded_at.update(dates)
+          except FileNotFoundError:
+              pass
+
+          try:
+              with open('upload_dates.json', encoding='utf-8') as f:
+                  previous_dates = json.load(f)
+              if isinstance(previous_dates, dict):
+                  uploaded_at.update(previous_dates)
+          except FileNotFoundError:
+              pass
+
+          with open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8') as f:
+              event = json.load(f)
+          for commit in event.get('commits', []):
+              timestamp = commit.get('timestamp')
+              if not timestamp:
+                  continue
+              changed = commit.get('added', []) + commit.get('modified', [])
+              for path in changed:
+                  if path in files:
+                      uploaded_at[path] = timestamp
+
+          # Backfill existing images when this workflow is first installed or
+          # manually run. The default shallow checkout cannot see their history.
+          for path in files:
+              if path in uploaded_at:
+                  continue
+              result = subprocess.run(
+                  ['git', 'log', '-1', '--format=%cI', '--', path],
+                  check=True, capture_output=True, text=True)
+              timestamp = result.stdout.strip()
+              if timestamp:
+                  uploaded_at[path] = timestamp
+
           made = skipped = failed = 0
           for path in files:
               thumb = f'{THUMB_DIR}/{os.path.basename(path)}.webp'
@@ -108,16 +155,23 @@ jobs:
                   failed += 1
 
           # thumbs: true تخبر التطبيق أن مجلد المصغّرات جاهز فيستخدمه
-          manifest = {'thumbs': failed == 0 and len(files) > 0, 'files': files}
+          manifest = {
+              'thumbs': failed == 0 and len(files) > 0,
+              'files': files,
+              'uploadedAt': uploaded_at,
+          }
           with open('files.json', 'w', encoding='utf-8') as f:
               json.dump(manifest, f, ensure_ascii=False, indent=0)
+
+          with open('upload_dates.json', 'w', encoding='utf-8') as f:
+              json.dump(uploaded_at, f, ensure_ascii=False, indent=0)
 
           print(f'✅ {len(files)} صورة | مصغّرات جديدة: {made} | موجودة: {skipped} | فشل: {failed} | أسماء متجاهلة: {len(candidates) - len(files)}')
           EOF
 
       - name: Commit
         run: |
-          git add -A files.json thumbs
+          git add -A files.json upload_dates.json thumbs
           if git diff --cached --quiet; then
             echo "لا تغيير"
             exit 0

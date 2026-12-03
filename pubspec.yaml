@@ -7,7 +7,7 @@ environment:
   flutter: '>=3.27.0'
 
 publish_to: 'none'
-version: 1.1.0+22
+version: 1.0.3+24
 
 dependencies:
   flutter:
@@ -24,7 +24,7 @@ dependencies:
 
   # State Management & Ads
   provider: ^6.1.1
-  google_mobile_ads: ^5.1.0
+  google_mobile_ads: ^9.2.0
 
   # Images & UI
   cached_network_image: ^3.3.1
@@ -32,18 +32,18 @@ dependencies:
   shimmer: ^3.0.0
 
   # Network
-  dio: ^5.4.0
+  dio: ^5.11.1
 
   # Local Data & Utilities
   path_provider: ^2.1.2
-  shared_preferences: ^2.2.2
+  shared_preferences: ^2.5.6
   permission_handler: ^11.2.0
   saver_gallery: ^3.0.6
   share_plus: ^12.0.2
   device_info_plus: ^10.1.0
 
   # لوحة تحكم المشرف — اختيار الصورة من المعرض قبل رفعها
-  image_picker: ^1.1.2
+  image_picker: ^1.2.4
 
 dev_dependencies:
   flutter_test:
