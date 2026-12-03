@@ -1,30 +1,3 @@
-# ═══════════════════════════════════════════════════════════════════════════
-# إرسال إشعار لكل مستخدمي التطبيق
-# ───────────────────────────────────────────────────────────────────────────
-# مكان الملف:  km2-config/.github/workflows/send-notification.yml
-#
-# يُشغَّل بطريقتين:
-#   1) من لوحة التحكم داخل التطبيق (repository_dispatch)
-#   2) يدوياً من تبويب Actions في GitHub
-#
-# ⚠️ إعداد لمرة واحدة قبل أول استخدام:
-#
-# أ) احصل على مفتاح خدمة Firebase:
-#    Firebase Console ← ⚙️ Project settings ← Service accounts
-#    ← Generate new private key ← سيتحمّل ملف JSON
-#
-# ب) أضفه كسرّ في المستودع km2-config:
-#    Settings ← Secrets and variables ← Actions ← New repository secret
-#    Name:   FIREBASE_SERVICE_ACCOUNT
-#    Value:  الصق محتوى ملف JSON كاملاً
-#
-# ج) أضف سرّاً ثانياً لمعرّف المشروع:
-#    Name:   FIREBASE_PROJECT_ID
-#    Value:  معرّف مشروعك (موجود داخل نفس ملف JSON في الحقل project_id)
-#
-# 🔒 المفتاح يبقى داخل أسرار GitHub ولا يصل التطبيق إليه إطلاقاً.
-# ═══════════════════════════════════════════════════════════════════════════
-
 name: Send Notification
 
 on:
@@ -58,25 +31,32 @@ jobs:
           CATEGORY: ${{ github.event.client_payload.category || inputs.category }}
         run: |
           python3 - << 'EOF'
-          import json, os, sys
+          import json
+          import os
+          import sys
           import requests
           from google.oauth2 import service_account
           from google.auth.transport.requests import Request
 
-          title = (os.environ.get('TITLE') or '').strip()
-          body  = (os.environ.get('BODY')  or '').strip()
-          category = (os.environ.get('CATEGORY') or '').strip()
-          project_id = (os.environ.get('PROJECT_ID') or '').strip()
+          title = str(os.environ.get('TITLE') or '').strip()
+          body = str(os.environ.get('BODY') or '').strip()
+          category = str(os.environ.get('CATEGORY') or '').strip()
+          raw_service_account = (os.environ.get('SERVICE_ACCOUNT') or '').strip()
 
           if not title or not body:
               sys.exit('❌ العنوان والنص مطلوبان')
-          if not project_id:
-              sys.exit('❌ السرّ FIREBASE_PROJECT_ID غير مضبوط')
+
+          if not raw_service_account:
+              sys.exit('❌ السرّ FIREBASE_SERVICE_ACCOUNT غير مضبوط')
 
           try:
-              info = json.loads(os.environ['SERVICE_ACCOUNT'])
+              info = json.loads(raw_service_account)
           except Exception as e:
               sys.exit(f'❌ السرّ FIREBASE_SERVICE_ACCOUNT ليس JSON صالحاً: {e}')
+
+          project_id = (os.environ.get('PROJECT_ID') or info.get('project_id') or '').strip()
+          if not project_id:
+              sys.exit('❌ تعذّر تحديد معرف المشروع FIREBASE_PROJECT_ID')
 
           creds = service_account.Credentials.from_service_account_info(
               info,
@@ -86,17 +66,30 @@ jobs:
 
           message = {
               'topic': 'all_users',
-              'notification': {'title': title, 'body': body},
+              'notification': {
+                  'title': title,
+                  'body': body,
+              },
               'android': {
                   'priority': 'high',
-                  'notification': {'channel_id': 'high_importance_channel'},
+                  'notification': {
+                      'channel_id': 'high_importance_channel',
+                  },
               },
-              'apns': {'payload': {'aps': {'sound': 'default'}}},
+              'apns': {
+                  'payload': {
+                      'aps': {
+                          'sound': 'default',
+                      }
+                  }
+              },
           }
 
-          # نفس المفاتيح التي يقرأها التطبيق في _handleNotificationNavigation
           if category:
-              message['data'] = {'action': 'open_category', 'category': category}
+              message['data'] = {
+                  'action': 'open_category',
+                  'category': category,
+              }
 
           res = requests.post(
               f'https://fcm.googleapis.com/v1/projects/{project_id}/messages:send',
@@ -110,7 +103,9 @@ jobs:
 
           print('HTTP', res.status_code)
           print(res.text)
+
           if res.status_code != 200:
               sys.exit('❌ فشل إرسال الإشعار')
+
           print(f'✅ أُرسل الإشعار: {title}')
           EOF
