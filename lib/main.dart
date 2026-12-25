@@ -1,6 +1,9 @@
-import 'package:flutter/material.dart';
+// cSpell:disable
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+
 import 'dart:ui';
+
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
@@ -10,10 +13,12 @@ import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:saver_gallery/saver_gallery.dart';
 import 'package:device_info_plus/device_info_plus.dart';
+
 import 'dart:convert';
 import 'dart:math';
 import 'dart:async';
 import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
@@ -23,9 +28,11 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest_all.dart' as tz_data;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:app_tracking_transparency/app_tracking_transparency.dart';
+import 'package:km2apps/app_config.dart';
 
 // 🔐 لوحة تحكم المشرف (ملف مستقل بجانب main.dart)
-import 'admin_panel.dart';
+import 'package:km2apps/admin_panel.dart';
 
 class AppFonts {
   static TextStyle poppins({
@@ -108,16 +115,17 @@ class NotificationService {
   static Future<void> initialize() async {
     try {
       FirebaseMessaging.onBackgroundMessage(
-          _firebaseMessagingBackgroundHandler);
+        _firebaseMessagingBackgroundHandler,
+      );
 
       const AndroidInitializationSettings androidSettings =
           AndroidInitializationSettings('@mipmap/launcher_icon');
       const DarwinInitializationSettings iosSettings =
           DarwinInitializationSettings(
-        requestAlertPermission: false,
-        requestBadgePermission: false,
-        requestSoundPermission: false,
-      );
+            requestAlertPermission: false,
+            requestBadgePermission: false,
+            requestSoundPermission: false,
+          );
 
       const InitializationSettings initSettings = InitializationSettings(
         android: androidSettings,
@@ -137,14 +145,15 @@ class NotificationService {
       );
       const AndroidNotificationChannel remindersChannel =
           AndroidNotificationChannel(
-        _dailyRemindersChannelId,
-        'Daily Reminders',
-        description: 'تذكير يومي بالخلفيات الجديدة',
-        importance: Importance.defaultImportance,
-      );
-      final androidPlugin =
-          _localNotifications.resolvePlatformSpecificImplementation<
-              AndroidFlutterLocalNotificationsPlugin>();
+            _dailyRemindersChannelId,
+            'Daily Reminders',
+            description: 'تذكير يومي بالخلفيات الجديدة',
+            importance: Importance.defaultImportance,
+          );
+      final androidPlugin = _localNotifications
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
       await androidPlugin?.createNotificationChannel(channel);
       await androidPlugin?.createNotificationChannel(remindersChannel);
       await _fcm.setForegroundNotificationPresentationOptions(
@@ -157,7 +166,8 @@ class NotificationService {
         try {
           RemoteNotification? notification = message.notification;
           AppLogger.info(
-              '📩 Foreground message received: ${message.messageId}');
+            '📩 Foreground message received: ${message.messageId}',
+          );
           if (notification != null) {
             _localNotifications.show(
               notification.hashCode,
@@ -184,8 +194,9 @@ class NotificationService {
         }
       });
 
-      FirebaseMessaging.onMessageOpenedApp
-          .listen(_handleNotificationNavigation);
+      FirebaseMessaging.onMessageOpenedApp.listen(
+        _handleNotificationNavigation,
+      );
 
       try {
         RemoteMessage? initialMessage = await _fcm.getInitialMessage();
@@ -197,7 +208,8 @@ class NotificationService {
       }
     } catch (e) {
       AppLogger.error(
-          '❌ Critical error in NotificationService.initialize(): $e');
+        '❌ Critical error in NotificationService.initialize(): $e',
+      );
       rethrow;
     }
   }
@@ -254,10 +266,11 @@ class NotificationService {
     if (response.payload == null) return;
     try {
       final data = jsonDecode(response.payload!) as Map<String, dynamic>;
-      _handleNotificationNavigation(RemoteMessage(
-          data: data.map(
-        (key, value) => MapEntry(key, value.toString()),
-      )));
+      _handleNotificationNavigation(
+        RemoteMessage(
+          data: data.map((key, value) => MapEntry(key, value.toString())),
+        ),
+      );
     } catch (e) {
       AppLogger.error('❌ Failed to parse notification payload: $e');
     }
@@ -269,7 +282,8 @@ class NotificationService {
 
       if (navigatorKey.currentState == null) {
         AppLogger.warning(
-            '⚠️ Navigator not ready yet, skipping notification navigation');
+          '⚠️ Navigator not ready yet, skipping notification navigation',
+        );
         return;
       }
 
@@ -303,7 +317,8 @@ class NotificationService {
           final requested = await Permission.notification.request();
           if (!requested.isGranted) {
             AppLogger.warning(
-                '⚠️ Android notification permission not granted: $requested');
+              '⚠️ Android notification permission not granted: $requested',
+            );
             return false;
           }
         }
@@ -322,11 +337,13 @@ class NotificationService {
       );
       final granted =
           settings.authorizationStatus == AuthorizationStatus.authorized ||
-              settings.authorizationStatus == AuthorizationStatus.provisional;
+          settings.authorizationStatus == AuthorizationStatus.provisional;
 
       if (!granted) {
-        AppLogger.warning('⚠️ User declined notification permissions: '
-            '${settings.authorizationStatus}');
+        AppLogger.warning(
+          '⚠️ User declined notification permissions: '
+          '${settings.authorizationStatus}',
+        );
       }
 
       return granted;
@@ -356,7 +373,8 @@ class NotificationService {
       tz.setLocalLocation(tz.getLocation(timezoneInfo.identifier));
     } catch (e) {
       AppLogger.warning(
-          '⚠️ تعذّر تحديد المنطقة الزمنية للجهاز، استخدام UTC: $e');
+        '⚠️ تعذّر تحديد المنطقة الزمنية للجهاز، استخدام UTC: $e',
+      );
       tz.setLocalLocation(tz.UTC);
     }
     _tzReady = true;
@@ -364,8 +382,14 @@ class NotificationService {
 
   static tz.TZDateTime _nextInstanceOfTime(int hour, int minute) {
     final now = tz.TZDateTime.now(tz.local);
-    var scheduled =
-        tz.TZDateTime(tz.local, now.year, now.month, now.day, hour, minute);
+    var scheduled = tz.TZDateTime(
+      tz.local,
+      now.year,
+      now.month,
+      now.day,
+      hour,
+      minute,
+    );
     if (scheduled.isBefore(now)) {
       scheduled = scheduled.add(const Duration(days: 1));
     }
@@ -756,9 +780,10 @@ class AdMobManager {
 // الآن التحميل من didChangeDependencies فقط، مع حارس تخلّص عند إلغاء الودجت.
 class ResponsiveBannerAdWidget extends StatefulWidget {
   final EdgeInsetsGeometry padding;
-  const ResponsiveBannerAdWidget(
-      {super.key,
-      this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 8)});
+  const ResponsiveBannerAdWidget({
+    super.key,
+    this.padding = const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+  });
 
   @override
   State<ResponsiveBannerAdWidget> createState() =>
@@ -794,10 +819,11 @@ class _ResponsiveBannerAdWidgetState extends State<ResponsiveBannerAdWidget> {
       if (!mounted || !AdMobManager().isInitialized) return;
     }
 
-    final size = await AdSize.getAnchoredAdaptiveBannerAdSize(
-      orientation,
-      screenWidth,
-    );
+    final size =
+        await AdSize.getLargeAnchoredAdaptiveBannerAdSizeWithOrientation(
+          orientation,
+          screenWidth,
+        );
     if (!mounted) return;
 
     final ad = BannerAd(
@@ -898,33 +924,33 @@ class WallpaperModel {
   });
 
   Map<String, dynamic> toJson() => {
-        'id': id,
-        'title': title,
-        'imageUrl': imageUrl,
-        'fallbackUrl': fallbackUrl,
-        'thumbUrl': thumbUrl,
-        'category': category,
-        'repository': repository,
-        'width': width,
-        'height': height,
-        'uploadedAt': uploadedAt?.toIso8601String(),
-        'hasUploadDate': uploadedAt != null,
-      };
+    'id': id,
+    'title': title,
+    'imageUrl': imageUrl,
+    'fallbackUrl': fallbackUrl,
+    'thumbUrl': thumbUrl,
+    'category': category,
+    'repository': repository,
+    'width': width,
+    'height': height,
+    'uploadedAt': uploadedAt?.toIso8601String(),
+    'hasUploadDate': uploadedAt != null,
+  };
 
   factory WallpaperModel.fromJson(Map<String, dynamic> json) => WallpaperModel(
-        id: json['id'] as String,
-        title: json['title'] as String? ?? '',
-        imageUrl: json['imageUrl'] as String? ?? '',
-        fallbackUrl: json['fallbackUrl'] as String? ?? '',
-        thumbUrl: json['thumbUrl'] as String? ?? '',
-        category: json['category'] as String? ?? '',
-        repository: json['repository'] as String? ?? '',
-        width: json['width'] as int? ?? 1080,
-        height: json['height'] as int? ?? 1920,
-        uploadedAt: json['hasUploadDate'] == true
-            ? DateTime.tryParse(json['uploadedAt'] as String? ?? '')
-            : null,
-      );
+    id: json['id'] as String,
+    title: json['title'] as String? ?? '',
+    imageUrl: json['imageUrl'] as String? ?? '',
+    fallbackUrl: json['fallbackUrl'] as String? ?? '',
+    thumbUrl: json['thumbUrl'] as String? ?? '',
+    category: json['category'] as String? ?? '',
+    repository: json['repository'] as String? ?? '',
+    width: json['width'] as int? ?? 1080,
+    height: json['height'] as int? ?? 1920,
+    uploadedAt: json['hasUploadDate'] == true
+        ? DateTime.tryParse(json['uploadedAt'] as String? ?? '')
+        : null,
+  );
 
   bool get isLandscape => width > height;
 
@@ -1009,13 +1035,9 @@ class PromoModel {
 }
 
 /// اسم مستودع الإعلان — تستخدمه لوحة التحكم أيضاً
-const String kPromoRepo = 'KM2MY';
-
 /// مستودع التحكم بالإشعارات (نفس المستودع الذي يحوي workflow إرسال إشعار
 /// المشرف اليدوي) — يحوي أيضاً daily_reminder.json الذي يضبط نص ووقت
 /// التذكير اليومي المجدول محلياً في كل جهاز.
-const String kNotifyConfigRepo = 'km2-config';
-
 // =============================================================================
 // ⏰ DAILY REMINDER MODEL — إعدادات التذكير اليومي (12 ظهراً و10 مساءً)
 // -----------------------------------------------------------------------------
@@ -1067,12 +1089,12 @@ class DailyReminderModel {
   }
 
   Map<String, dynamic> toJson() => {
-        'enabled': enabled,
-        'noonTitle': noonTitle,
-        'noonBody': noonBody,
-        'nightTitle': nightTitle,
-        'nightBody': nightBody,
-      };
+    'enabled': enabled,
+    'noonTitle': noonTitle,
+    'noonBody': noonBody,
+    'nightTitle': nightTitle,
+    'nightBody': nightBody,
+  };
 }
 
 class CategoryModel {
@@ -1093,7 +1115,7 @@ class CategoryModel {
 // 2. GITHUB SERVICE
 // -----------------------------------------------------------------------------
 // ✅ تعديلات الأداء في هذه النسخة:
-// 1) الكاش صار على مستوى «المستودع» لا «القسم»: New و Best و All Images تشترك
+// 1) الكاش صار على مستوى «المستودع» لا «القسم»: New و All Images تشترك
 //    في نفس المستودع All-images، فكانت تُطلب 3 مرات — الآن مرة واحدة.
 // 2) منع الطلبات المتزامنة المكررة (_inFlight): عند فتح الرئيسية تُطلب عدة
 //    أقسام في نفس اللحظة، وبعضها لنفس المستودع.
@@ -1104,8 +1126,10 @@ class CategoryModel {
 class GitHubService {
   static const String _owner = 'pcbalad2020-coder';
   static const String _branch = 'main';
-  static const String _token =
-      String.fromEnvironment('GITHUB_TOKEN', defaultValue: '');
+  static const String _token = String.fromEnvironment(
+    'GITHUB_TOKEN',
+    defaultValue: '',
+  );
 
   /// ⚠️ وسيط تصغير الصور (wsrv.nl) — مُعطَّل عمداً.
   /// ثبت عملياً أنه غير قابل للوصول من شبكة هذا التطبيق، وعند تفعيله كانت
@@ -1117,7 +1141,6 @@ class GitHubService {
     'All Images': 'All-images',
     'All-images': 'All-images',
     'New': 'All-images',
-    'Best': 'All-images',
     'Sport': 'sport',
     'Anime': 'anime_wallpapers',
     'anime': 'anime_wallpapers',
@@ -1149,7 +1172,8 @@ class GitHubService {
     }
 
     AppLogger.warning(
-        '⚠️ Unknown category "$categoryName"; falling back to All-images');
+      '⚠️ Unknown category "$categoryName"; falling back to All-images',
+    );
     return 'All-images';
   }
 
@@ -1167,28 +1191,32 @@ class GitHubService {
 
   static const Duration _cacheDuration = Duration(hours: 6);
 
-  static final Dio _dio = Dio(BaseOptions(
-    baseUrl: 'https://api.github.com',
-    // ✅ مهلات قصيرة: الهدف اكتشاف الفشل بسرعة والانتقال للمصدر البديل،
-    // لا انتظار 30 ثانية لكل مصدر (كان يجمّد بقية الأقسام في الطابور).
-    connectTimeout: const Duration(seconds: 12),
-    receiveTimeout: const Duration(seconds: 25),
-    headers: {
-      'Accept': 'application/vnd.github.v3+json',
-      'User-Agent': 'KM2-Wallpaper-App/1.3.0',
-      if (_token.isNotEmpty) 'Authorization': 'Bearer $_token',
-    },
-  ));
+  static final Dio _dio = Dio(
+    BaseOptions(
+      baseUrl: 'https://api.github.com',
+      // ✅ مهلات قصيرة: الهدف اكتشاف الفشل بسرعة والانتقال للمصدر البديل،
+      // لا انتظار 30 ثانية لكل مصدر (كان يجمّد بقية الأقسام في الطابور).
+      connectTimeout: const Duration(seconds: 12),
+      receiveTimeout: const Duration(seconds: 25),
+      headers: {
+        'Accept': 'application/vnd.github.v3+json',
+        'User-Agent': 'KM2-Wallpaper-App/1.3.0',
+        if (_token.isNotEmpty) 'Authorization': 'Bearer $_token',
+      },
+    ),
+  );
 
-  static final Dio _jsDelivrDio = Dio(BaseOptions(
-    baseUrl: 'https://data.jsdelivr.com',
-    connectTimeout: const Duration(seconds: 12),
-    receiveTimeout: const Duration(seconds: 25),
-    headers: {
-      'Accept': 'application/json',
-      'User-Agent': 'KM2-Wallpaper-App/1.3.0',
-    },
-  ));
+  static final Dio _jsDelivrDio = Dio(
+    BaseOptions(
+      baseUrl: 'https://data.jsdelivr.com',
+      connectTimeout: const Duration(seconds: 12),
+      receiveTimeout: const Duration(seconds: 25),
+      headers: {
+        'Accept': 'application/json',
+        'User-Agent': 'KM2-Wallpaper-App/1.3.0',
+      },
+    ),
+  );
 
   /// ✅ رابط الصورة عبر jsDelivr CDN — هذا هو المسار المعتمد للصور.
   static String _toJsDelivr({
@@ -1226,11 +1254,13 @@ class GitHubService {
       return;
     }
     try {
-      final probeDio = Dio(BaseOptions(
-        connectTimeout: const Duration(seconds: 5),
-        receiveTimeout: const Duration(seconds: 5),
-        responseType: ResponseType.bytes,
-      ));
+      final probeDio = Dio(
+        BaseOptions(
+          connectTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 5),
+          responseType: ResponseType.bytes,
+        ),
+      );
       const sample =
           'https://raw.githubusercontent.com/$_owner/nature/$_branch/1.jpg';
       final res = await probeDio.get(
@@ -1238,9 +1268,11 @@ class GitHubService {
       );
       final bytes = res.data as List?;
       _thumbProxyReady = res.statusCode == 200 && (bytes?.isNotEmpty ?? false);
-      AppLogger.success(_thumbProxyReady
-          ? '🖼️ Thumb proxy OK — سيتم عرض مصغّرات مضغوطة'
-          : '🖼️ Thumb proxy unavailable — استخدام الروابط الأصلية');
+      AppLogger.success(
+        _thumbProxyReady
+            ? '🖼️ Thumb proxy OK — سيتم عرض مصغّرات مضغوطة'
+            : '🖼️ Thumb proxy unavailable — استخدام الروابط الأصلية',
+      );
     } catch (e) {
       _thumbProxyReady = false;
       AppLogger.warning('🖼️ Thumb proxy probe failed: $e — using direct URLs');
@@ -1266,23 +1298,30 @@ class GitHubService {
   }
 
   /// عميل مخصص لجلب ملف القائمة الثابت من raw.githubusercontent
-  static final Dio _rawDio = Dio(BaseOptions(
-    connectTimeout: const Duration(seconds: 12),
-    receiveTimeout: const Duration(seconds: 25),
-    headers: {'User-Agent': 'KM2-Wallpaper-App/1.3.0'},
-  ));
+  static final Dio _rawDio = Dio(
+    BaseOptions(
+      connectTimeout: const Duration(seconds: 12),
+      receiveTimeout: const Duration(seconds: 25),
+      headers: {'User-Agent': 'KM2-Wallpaper-App/1.3.0'},
+    ),
+  );
 
   /// ✅ المصدر الأول والأفضل: ملف `files.json` موضوع داخل كل مستودع ويحوي
   /// أسماء الصور. مزاياه أنه:
   ///  • بلا أي حد استخدام (ليس API بل ملف عادي) → لا خطأ 403 أبداً
   ///  • بلا حد حجم المستودع → يعمل مع All-images و imag-16-9 اللذين يرفضهما
-  ///    jsDelivr لتجاوزهما 50 ميجابايت (وهذا سبب فراغ قسمي New/Best/16:9)
+  ///    jsDelivr لتجاوزهما 50 ميجابايت (وهذا سبب فراغ قسم 16:9)
   ///  • طلب واحد صغير جداً (بضعة كيلوبايت) → أسرع مصدر على الإطلاق
   /// إن لم يوجد الملف في مستودع ما، ينتقل الكود للمصادر التالية تلقائياً.
   static Future<List<Map<String, dynamic>>> _fetchViaManifest(
-      String repoName) async {
+    String repoName,
+  ) async {
     final url = _toRawGithub(
-        owner: _owner, repo: repoName, branch: _branch, path: 'files.json');
+      owner: _owner,
+      repo: repoName,
+      branch: _branch,
+      path: 'files.json',
+    );
     final response = await _rawDio.get(
       url,
       queryParameters: {'v': DateTime.now().millisecondsSinceEpoch},
@@ -1309,10 +1348,11 @@ class GitHubService {
 
     try {
       final datesUrl = _toRawGithub(
-          owner: _owner,
-          repo: repoName,
-          branch: _branch,
-          path: 'upload_dates.json');
+        owner: _owner,
+        repo: repoName,
+        branch: _branch,
+        path: 'upload_dates.json',
+      );
       final datesResponse = await _rawDio.get(
         datesUrl,
         queryParameters: {'v': DateTime.now().millisecondsSinceEpoch},
@@ -1327,7 +1367,9 @@ class GitHubService {
           for (final entry in dates.entries) {
             if (entry.key is String && entry.value is String) {
               uploadedAtByPath.putIfAbsent(
-                  entry.key as String, () => entry.value as String);
+                entry.key as String,
+                () => entry.value as String,
+              );
             }
           }
         }
@@ -1336,71 +1378,89 @@ class GitHubService {
       AppLogger.warning('⚠️ Upload dates unavailable for $repoName: $e');
     }
 
-    return rawList.map((e) => e.toString()).where((path) {
-      final lower = path.toLowerCase();
-      if (_isThumbPath(lower)) return false;
-      return lower.endsWith('.jpg') ||
-          lower.endsWith('.jpeg') ||
-          lower.endsWith('.png') ||
-          lower.endsWith('.webp');
-    }).map((path) {
-      final clean = path.startsWith('/') ? path.substring(1) : path;
-      final fileName = clean.split('/').last;
-      final uploadedAt = uploadedAtByPath[clean] ?? uploadedAtByPath[fileName];
-      return {
-        'name': fileName,
-        if (uploadedAt is String) 'uploaded_at': uploadedAt,
-        'download_url': _toJsDelivr(
-            owner: _owner, repo: repoName, branch: _branch, path: clean),
-        'raw_url': _toRawGithub(
-            owner: _owner, repo: repoName, branch: _branch, path: clean),
-        if (hasThumbs)
-          'thumb_url': _toRawGithub(
+    return rawList
+        .map((e) => e.toString())
+        .where((path) {
+          final lower = path.toLowerCase();
+          if (_isThumbPath(lower)) return false;
+          return lower.endsWith('.jpg') ||
+              lower.endsWith('.jpeg') ||
+              lower.endsWith('.png') ||
+              lower.endsWith('.webp');
+        })
+        .map((path) {
+          final clean = path.startsWith('/') ? path.substring(1) : path;
+          final fileName = clean.split('/').last;
+          final uploadedAt =
+              uploadedAtByPath[clean] ?? uploadedAtByPath[fileName];
+          return {
+            'name': fileName,
+            if (uploadedAt is String) 'uploaded_at': uploadedAt,
+            'download_url': _toJsDelivr(
               owner: _owner,
               repo: repoName,
               branch: _branch,
-              path: 'thumbs/$fileName.webp'),
-        'type': 'file',
-      };
-    }).toList();
+              path: clean,
+            ),
+            'raw_url': _toRawGithub(
+              owner: _owner,
+              repo: repoName,
+              branch: _branch,
+              path: clean,
+            ),
+            if (hasThumbs)
+              'thumb_url': _toRawGithub(
+                owner: _owner,
+                repo: repoName,
+                branch: _branch,
+                path: 'thumbs/$fileName.webp',
+              ),
+            'type': 'file',
+          };
+        })
+        .toList();
   }
 
   static Future<List<Map<String, dynamic>>> _fetchViaJsDelivr(
-      String repoName) async {
+    String repoName,
+  ) async {
     final response = await _jsDelivrDio.get(
       '/v1/packages/gh/$_owner/$repoName@$_branch',
       queryParameters: {'structure': 'flat'},
     );
     if (response.statusCode == 200 && response.data != null) {
       final files = response.data['files'] as List? ?? [];
-      return files.where((f) {
-        final name = (f['name'] as String).toLowerCase();
-        if (_isThumbPath(name)) return false;
-        return name.endsWith('.jpg') ||
-            name.endsWith('.jpeg') ||
-            name.endsWith('.png') ||
-            name.endsWith('.webp');
-      }).map((f) {
-        var path = f['name'] as String;
-        if (path.startsWith('/')) path = path.substring(1);
-        final filename = path.split('/').last;
-        return {
-          'name': filename,
-          'download_url': _toJsDelivr(
-            owner: _owner,
-            repo: repoName,
-            branch: _branch,
-            path: path,
-          ),
-          'raw_url': _toRawGithub(
-            owner: _owner,
-            repo: repoName,
-            branch: _branch,
-            path: path,
-          ),
-          'type': 'file',
-        };
-      }).toList();
+      return files
+          .where((f) {
+            final name = (f['name'] as String).toLowerCase();
+            if (_isThumbPath(name)) return false;
+            return name.endsWith('.jpg') ||
+                name.endsWith('.jpeg') ||
+                name.endsWith('.png') ||
+                name.endsWith('.webp');
+          })
+          .map((f) {
+            var path = f['name'] as String;
+            if (path.startsWith('/')) path = path.substring(1);
+            final filename = path.split('/').last;
+            return {
+              'name': filename,
+              'download_url': _toJsDelivr(
+                owner: _owner,
+                repo: repoName,
+                branch: _branch,
+                path: path,
+              ),
+              'raw_url': _toRawGithub(
+                owner: _owner,
+                repo: repoName,
+                branch: _branch,
+                path: path,
+              ),
+              'type': 'file',
+            };
+          })
+          .toList();
     }
     return [];
   }
@@ -1410,121 +1470,134 @@ class GitHubService {
   /// حد استخدام ولا مصادقة — وجودها يجعل GitHub API خطة أخيرة نادرة بدل
   /// أن يكون المنقذ الوحيد (وهو محدود بـ 60 طلب/ساعة لكل IP → خطأ 403).
   static Future<List<Map<String, dynamic>>> _fetchViaJsDelivrLegacy(
-      String repoName) async {
+    String repoName,
+  ) async {
     final response = await _jsDelivrDio.get(
       '/v1/package/gh/$_owner/$repoName@$_branch/flat',
     );
     if (response.statusCode == 200 && response.data != null) {
       final files = response.data['files'] as List? ?? [];
-      return files.where((f) {
-        final name = (f['name'] as String? ?? '').toLowerCase();
-        if (_isThumbPath(name)) return false;
-        return name.endsWith('.jpg') ||
-            name.endsWith('.jpeg') ||
-            name.endsWith('.png') ||
-            name.endsWith('.webp');
-      }).map((f) {
-        var path = f['name'] as String;
-        if (path.startsWith('/')) path = path.substring(1);
-        final filename = path.split('/').last;
-        return {
-          'name': filename,
-          'download_url': _toJsDelivr(
-            owner: _owner,
-            repo: repoName,
-            branch: _branch,
-            path: path,
-          ),
-          'raw_url': _toRawGithub(
-            owner: _owner,
-            repo: repoName,
-            branch: _branch,
-            path: path,
-          ),
-          'type': 'file',
-        };
-      }).toList();
+      return files
+          .where((f) {
+            final name = (f['name'] as String? ?? '').toLowerCase();
+            if (_isThumbPath(name)) return false;
+            return name.endsWith('.jpg') ||
+                name.endsWith('.jpeg') ||
+                name.endsWith('.png') ||
+                name.endsWith('.webp');
+          })
+          .map((f) {
+            var path = f['name'] as String;
+            if (path.startsWith('/')) path = path.substring(1);
+            final filename = path.split('/').last;
+            return {
+              'name': filename,
+              'download_url': _toJsDelivr(
+                owner: _owner,
+                repo: repoName,
+                branch: _branch,
+                path: path,
+              ),
+              'raw_url': _toRawGithub(
+                owner: _owner,
+                repo: repoName,
+                branch: _branch,
+                path: path,
+              ),
+              'type': 'file',
+            };
+          })
+          .toList();
     }
     return [];
   }
 
   static Future<List<Map<String, dynamic>>> _fetchViaTrees(
-      String repoName) async {
+    String repoName,
+  ) async {
     final response = await _dio.get(
       '/repos/$_owner/$repoName/git/trees/$_branch',
       queryParameters: {'recursive': 1},
     );
     if (response.statusCode == 200 && response.data != null) {
       final tree = response.data['tree'] as List? ?? [];
-      return tree.where((f) {
-        final path = (f['path'] as String).toLowerCase();
-        if (_isThumbPath(path)) return false;
-        return f['type'] == 'blob' &&
-            (path.endsWith('.jpg') ||
-                path.endsWith('.jpeg') ||
-                path.endsWith('.png') ||
-                path.endsWith('.webp'));
-      }).map((f) {
-        final path = f['path'] as String;
-        final filename = path.split('/').last;
-        return {
-          'name': filename,
-          // ⚠️ الإصلاح الحاسم: كانت هذه الخطة البديلة تبني روابط raw فقط،
-          // فأي مستودع فشلت قائمته عبر jsDelivr كانت صوره تأتي من نطاق آخر
-          // قد يكون محجوباً → القسم يظهر فارغاً رغم نجاح قراءة القائمة.
-          // الآن الرابط الأساسي jsDelivr دائماً، وraw احتياطي فقط.
-          'download_url': _toJsDelivr(
-            owner: _owner,
-            repo: repoName,
-            branch: _branch,
-            path: path,
-          ),
-          'raw_url': _toRawGithub(
-            owner: _owner,
-            repo: repoName,
-            branch: _branch,
-            path: path,
-          ),
-          'type': 'file',
-        };
-      }).toList();
+      return tree
+          .where((f) {
+            final path = (f['path'] as String).toLowerCase();
+            if (_isThumbPath(path)) return false;
+            return f['type'] == 'blob' &&
+                (path.endsWith('.jpg') ||
+                    path.endsWith('.jpeg') ||
+                    path.endsWith('.png') ||
+                    path.endsWith('.webp'));
+          })
+          .map((f) {
+            final path = f['path'] as String;
+            final filename = path.split('/').last;
+            return {
+              'name': filename,
+              // ⚠️ الإصلاح الحاسم: كانت هذه الخطة البديلة تبني روابط raw فقط،
+              // فأي مستودع فشلت قائمته عبر jsDelivr كانت صوره تأتي من نطاق آخر
+              // قد يكون محجوباً → القسم يظهر فارغاً رغم نجاح قراءة القائمة.
+              // الآن الرابط الأساسي jsDelivr دائماً، وraw احتياطي فقط.
+              'download_url': _toJsDelivr(
+                owner: _owner,
+                repo: repoName,
+                branch: _branch,
+                path: path,
+              ),
+              'raw_url': _toRawGithub(
+                owner: _owner,
+                repo: repoName,
+                branch: _branch,
+                path: path,
+              ),
+              'type': 'file',
+            };
+          })
+          .toList();
     }
     return [];
   }
 
   static Future<List<Map<String, dynamic>>> _fetchFromRepoContents(
-      String repoName) async {
+    String repoName,
+  ) async {
     final response = await _dio.get(
       '/repos/$_owner/$repoName/contents',
       queryParameters: {'ref': _branch, 'per_page': 100},
     );
     if (response.statusCode == 200 && response.data is List) {
       final data = response.data as List;
-      return data.where((item) => item['type'] == 'file').where((item) {
-        final name = (item['name'] as String).toLowerCase();
-        return name.endsWith('.jpg') ||
-            name.endsWith('.jpeg') ||
-            name.endsWith('.png') ||
-            name.endsWith('.webp');
-      }).map((item) {
-        final name = item['name'] as String;
-        return {
-          'name': name,
-          'download_url': _toJsDelivr(
-            owner: _owner,
-            repo: repoName,
-            branch: _branch,
-            path: name,
-          ),
-          'raw_url': _toRawGithub(
-            owner: _owner,
-            repo: repoName,
-            branch: _branch,
-            path: name,
-          ),
-          'type': 'file',
-        };
-      }).toList();
+      return data
+          .where((item) => item['type'] == 'file')
+          .where((item) {
+            final name = (item['name'] as String).toLowerCase();
+            return name.endsWith('.jpg') ||
+                name.endsWith('.jpeg') ||
+                name.endsWith('.png') ||
+                name.endsWith('.webp');
+          })
+          .map((item) {
+            final name = item['name'] as String;
+            return {
+              'name': name,
+              'download_url': _toJsDelivr(
+                owner: _owner,
+                repo: repoName,
+                branch: _branch,
+                path: name,
+              ),
+              'raw_url': _toRawGithub(
+                owner: _owner,
+                repo: repoName,
+                branch: _branch,
+                path: name,
+              ),
+              'type': 'file',
+            };
+          })
+          .toList();
     }
     return [];
   }
@@ -1535,7 +1608,8 @@ class GitHubService {
       final manifest = await _fetchViaManifest(repoName);
       if (manifest.isNotEmpty) {
         AppLogger.success(
-            '✅ Manifest OK: $repoName (${manifest.length} files)');
+          '✅ Manifest OK: $repoName (${manifest.length} files)',
+        );
         return manifest;
       }
     } catch (e) {
@@ -1554,9 +1628,11 @@ class GitHubService {
         break;
       } on DioException catch (e) {
         AppLogger.warning(
-            '⚠️ jsDelivr failed for $repoName | type=${e.type} | status=${e.response?.statusCode}');
+          '⚠️ jsDelivr failed for $repoName | type=${e.type} | status=${e.response?.statusCode}',
+        );
         // connectionError = فشل DNS/اتصال من الجهاز نفسه — تستحق محاولة ثانية
-        final worthRetry = e.type == DioExceptionType.connectionError ||
+        final worthRetry =
+            e.type == DioExceptionType.connectionError ||
             e.type == DioExceptionType.connectionTimeout;
         if (attempt == 1 && worthRetry) {
           await Future.delayed(const Duration(milliseconds: 900));
@@ -1573,16 +1649,19 @@ class GitHubService {
       final legacy = await _fetchViaJsDelivrLegacy(repoName);
       if (legacy.isNotEmpty) {
         AppLogger.success(
-            '✅ jsDelivr legacy OK: $repoName (${legacy.length} files)');
+          '✅ jsDelivr legacy OK: $repoName (${legacy.length} files)',
+        );
         return legacy;
       }
       AppLogger.warning('⚠️ jsDelivr legacy returned empty for $repoName');
     } on DioException catch (e) {
       AppLogger.warning(
-          '⚠️ jsDelivr legacy failed for $repoName | type=${e.type} | status=${e.response?.statusCode}');
+        '⚠️ jsDelivr legacy failed for $repoName | type=${e.type} | status=${e.response?.statusCode}',
+      );
     } catch (e) {
       AppLogger.warning(
-          '⚠️ jsDelivr legacy unexpected error for $repoName: $e');
+        '⚠️ jsDelivr legacy unexpected error for $repoName: $e',
+      );
     }
 
     AppLogger.info('↪️ Falling back to GitHub API for: $repoName');
@@ -1596,7 +1675,8 @@ class GitHubService {
       return await _fetchFromRepoContents(repoName);
     } on DioException catch (e) {
       AppLogger.warning(
-          '⚠️ Trees API failed for $repoName | type=${e.type} | status=${e.response?.statusCode}');
+        '⚠️ Trees API failed for $repoName | type=${e.type} | status=${e.response?.statusCode}',
+      );
       try {
         return await _fetchFromRepoContents(repoName);
       } catch (err) {
@@ -1610,12 +1690,14 @@ class GitHubService {
   }
 
   static Future<List<Map<String, dynamic>>> _getFilesWithFallback(
-      String repoName) async {
+    String repoName,
+  ) async {
     final files = await _getFiles(repoName);
     if (files.isNotEmpty || repoName == 'All-images') return files;
 
     AppLogger.warning(
-        '⚠️ Repo "$repoName" returned no files; falling back to All-images');
+      '⚠️ Repo "$repoName" returned no files; falling back to All-images',
+    );
     return _getFiles('All-images');
   }
 
@@ -1654,19 +1736,21 @@ class GitHubService {
     final existing = _inFlight[repoName];
     if (existing != null) return existing;
 
-    final future =
-        _acquireSlot().then((_) => _fetchFiles(repoName)).then((files) {
-      if (files.isNotEmpty) {
-        _fileCache[repoName] = files;
-        _fileCacheTimestamps[repoName] = DateTime.now();
-      } else {
-        AppLogger.warning('⚠️ No files returned for repo: $repoName');
-      }
-      return files;
-    }).whenComplete(() {
-      _releaseSlot();
-      _inFlight.remove(repoName);
-    });
+    final future = _acquireSlot()
+        .then((_) => _fetchFiles(repoName))
+        .then((files) {
+          if (files.isNotEmpty) {
+            _fileCache[repoName] = files;
+            _fileCacheTimestamps[repoName] = DateTime.now();
+          } else {
+            AppLogger.warning('⚠️ No files returned for repo: $repoName');
+          }
+          return files;
+        })
+        .whenComplete(() {
+          _releaseSlot();
+          _inFlight.remove(repoName);
+        });
 
     _inFlight[repoName] = future;
     return future;
@@ -1704,8 +1788,8 @@ class GitHubService {
       final jsDelivrUrl = file['download_url'] as String? ?? '';
       final rawUrl = file['raw_url'] as String? ?? '';
       final thumb = file['thumb_url'] as String? ?? '';
-      final uploadedAt =
-          DateTime.tryParse(file['uploaded_at'] as String? ?? '')?.toUtc();
+      final uploadedAt = DateTime.tryParse(file['uploaded_at'] as String? ?? '')
+          ?.toUtc();
       // ✅ عكس الأولوية بناءً على قياس فعلي: روابط cdn.jsdelivr.net كانت
       // «تتعلّق بلا رد» على شبكة المستخدم (سطور ⌛ Image stalled في اللوج)
       // بينما raw.githubusercontent استجاب فوراً. لذا raw هو الأساسي الآن
@@ -1715,7 +1799,9 @@ class GitHubService {
       return WallpaperModel(
         id: '${repoName}_$name',
         title: name.replaceAll(
-            RegExp(r'\.(jpg|jpeg|png|webp)$', caseSensitive: false), ''),
+          RegExp(r'\.(jpg|jpeg|png|webp)$', caseSensitive: false),
+          '',
+        ),
         imageUrl: primaryUrl,
         fallbackUrl: secondaryUrl,
         thumbUrl: thumb,
@@ -1726,14 +1812,16 @@ class GitHubService {
         uploadedAt: uploadedAt,
       );
     }).toList();
-    final recentWallpapers = loadedWallpapers
-        .where((wallpaper) => wallpaper.isNewlyUploaded)
-        .toList()
-      ..sort((a, b) => b.uploadedAt!.compareTo(a.uploadedAt!));
-    final otherWallpapers = loadedWallpapers
-        .where((wallpaper) => !wallpaper.isNewlyUploaded)
-        .toList()
-      ..shuffle(Random());
+    final recentWallpapers =
+        loadedWallpapers
+            .where((wallpaper) => wallpaper.isNewlyUploaded)
+            .toList()
+          ..sort((a, b) => b.uploadedAt!.compareTo(a.uploadedAt!));
+    final otherWallpapers =
+        loadedWallpapers
+            .where((wallpaper) => !wallpaper.isNewlyUploaded)
+            .toList()
+          ..shuffle(Random());
     final wallpapers = [...recentWallpapers, ...otherWallpapers];
 
     // ✅ لا نخزّن نتيجة فارغة: كان الفشل المؤقت (انقطاع لحظي عند الإقلاع)
@@ -1753,14 +1841,16 @@ class GitHubService {
 
     // ✅ المستقبل يُحفظ فقط عند النجاح. لو رجع فارغاً أو رمى خطأ نحذفه فوراً
     // حتى تُعاد المحاولة تلقائياً في أول إعادة بناء أو سحب للتحديث.
-    final future = getWallpapers(categoryName).then((list) {
-      if (list.isEmpty) _uiFutures.remove(categoryName);
-      return list;
-    }).catchError((Object e) {
-      AppLogger.error('❌ futureOf($categoryName) failed: $e');
-      _uiFutures.remove(categoryName);
-      return <WallpaperModel>[];
-    });
+    final future = getWallpapers(categoryName)
+        .then((list) {
+          if (list.isEmpty) _uiFutures.remove(categoryName);
+          return list;
+        })
+        .catchError((Object e) {
+          AppLogger.error('❌ futureOf($categoryName) failed: $e');
+          _uiFutures.remove(categoryName);
+          return <WallpaperModel>[];
+        });
 
     _uiFutures[categoryName] = future;
     return future;
@@ -1792,10 +1882,11 @@ class GitHubService {
     try {
       final res = await _rawDio.get(
         _toRawGithub(
-            owner: _owner,
-            repo: _promoRepo,
-            branch: _branch,
-            path: 'promo.json'),
+          owner: _owner,
+          repo: _promoRepo,
+          branch: _branch,
+          path: 'promo.json',
+        ),
         options: Options(responseType: ResponseType.plain),
       );
       if (res.statusCode != 200 || res.data == null) {
@@ -1809,10 +1900,11 @@ class GitHubService {
       // اسم ملف مجرد → يُبنى رابطه من نفس المستودع
       if (image.isNotEmpty && !image.startsWith('http')) {
         image = _toRawGithub(
-            owner: _owner,
-            repo: _promoRepo,
-            branch: _branch,
-            path: image.startsWith('/') ? image.substring(1) : image);
+          owner: _owner,
+          repo: _promoRepo,
+          branch: _branch,
+          path: image.startsWith('/') ? image.substring(1) : image,
+        );
       }
 
       final promo = PromoModel(
@@ -1826,9 +1918,11 @@ class GitHubService {
         aspectRatio: (data['aspectRatio'] as num?)?.toDouble() ?? 0,
       );
 
-      AppLogger.info(promo.isVisibleNow
-          ? '📢 Promo active: ${promo.title}'
-          : '📢 Promo found but not visible now');
+      AppLogger.info(
+        promo.isVisibleNow
+            ? '📢 Promo active: ${promo.title}'
+            : '📢 Promo found but not visible now',
+      );
       return _cachePromo(promo);
     } catch (e) {
       // 404 هو الحالة الطبيعية حين لا يوجد إعلان — لا نسجّله كخطأ مزعج
@@ -1863,20 +1957,22 @@ class GitHubService {
         DateTime.now().difference(cachedAt) < _dailyReminderCacheDuration) {
       return Future.value(_dailyReminderCache!);
     }
-    return _dailyReminderInFlight ??=
-        _loadDailyReminderConfig().whenComplete(() {
-      _dailyReminderInFlight = null;
-    });
+    return _dailyReminderInFlight ??= _loadDailyReminderConfig().whenComplete(
+      () {
+        _dailyReminderInFlight = null;
+      },
+    );
   }
 
   static Future<DailyReminderModel> _loadDailyReminderConfig() async {
     try {
       final res = await _rawDio.get(
         _toRawGithub(
-            owner: _owner,
-            repo: kNotifyConfigRepo,
-            branch: _branch,
-            path: 'daily_reminder.json'),
+          owner: _owner,
+          repo: kNotifyConfigRepo,
+          branch: _branch,
+          path: 'daily_reminder.json',
+        ),
         options: Options(responseType: ResponseType.plain),
       );
       if (res.statusCode != 200 || res.data == null) {
@@ -1885,10 +1981,12 @@ class GitHubService {
       final data = jsonDecode(res.data.toString());
       if (data is! Map) return _cacheDailyReminder(DailyReminderModel.defaults);
 
-      final config =
-          DailyReminderModel.fromJson(Map<String, dynamic>.from(data));
+      final config = DailyReminderModel.fromJson(
+        Map<String, dynamic>.from(data),
+      );
       AppLogger.info(
-          '⏰ Daily reminder config loaded (enabled=${config.enabled})');
+        '⏰ Daily reminder config loaded (enabled=${config.enabled})',
+      );
       return _cacheDailyReminder(config);
     } catch (e) {
       // 404 هو الحالة الطبيعية قبل أن يُنشئ المشرف الملف من لوحة التحكم
@@ -2005,17 +2103,21 @@ class DownloadService {
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('❌ يحتاج التطبيق إلى إذن الصور للحفظ',
-                style: AppFonts.poppins()),
+            content: Text(
+              '❌ يحتاج التطبيق إلى إذن الصور للحفظ',
+              style: AppFonts.poppins(),
+            ),
             backgroundColor: Colors.orange[800],
             behavior: SnackBarBehavior.floating,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
             duration: const Duration(seconds: 4),
             action: SnackBarAction(
-                label: 'الإعدادات',
-                textColor: Colors.white,
-                onPressed: () => openAppSettings()),
+              label: 'الإعدادات',
+              textColor: Colors.white,
+              onPressed: () => openAppSettings(),
+            ),
           ),
         );
       }
@@ -2024,7 +2126,8 @@ class DownloadService {
 
     if (!context.mounted) return;
 
-    final success = await showDialog<bool>(
+    final success =
+        await showDialog<bool>(
           context: context,
           barrierDismissible: false,
           builder: (_) => _DownloadProgressDialog(wallpaper: wallpaper),
@@ -2039,24 +2142,29 @@ class DownloadService {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-              'تم الحفظ ✅ | خُصمت $downloadCost عملات — الرصيد: ${coinsProvider.coins} 🪙',
-              style: AppFonts.poppins()),
+            'تم الحفظ ✅ | خُصمت $downloadCost عملات — الرصيد: ${coinsProvider.coins} 🪙',
+            style: AppFonts.poppins(),
+          ),
           backgroundColor: Colors.green[700],
           behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
           duration: const Duration(seconds: 3),
         ),
       );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('لم يكتمل التحميل — لم تُخصم أي عملات',
-              style: AppFonts.poppins()),
+          content: Text(
+            'لم يكتمل التحميل — لم تُخصم أي عملات',
+            style: AppFonts.poppins(),
+          ),
           backgroundColor: Colors.red[700],
           behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
     }
@@ -2101,14 +2209,19 @@ class _DownloadProgressDialogState extends State<_DownloadProgressDialog> {
     String? savePath;
     try {
       final tempDir = await getTemporaryDirectory();
-      final safeTitle =
-          widget.wallpaper.title.replaceAll(RegExp(r'[^\w\u0600-\u06FF]'), '_');
+      final safeTitle = widget.wallpaper.title.replaceAll(
+        RegExp(r'[^\w\u0600-\u06FF]'),
+        '_',
+      );
       final fileName =
           '${safeTitle}_${DateTime.now().millisecondsSinceEpoch}.jpg';
       savePath = '${tempDir.path}/$fileName';
-      final dio = Dio(BaseOptions(
+      final dio = Dio(
+        BaseOptions(
           connectTimeout: const Duration(seconds: 30),
-          receiveTimeout: const Duration(seconds: 120)));
+          receiveTimeout: const Duration(seconds: 120),
+        ),
+      );
 
       void onProgress(int received, int total) {
         if (total != -1 && mounted) {
@@ -2117,8 +2230,11 @@ class _DownloadProgressDialogState extends State<_DownloadProgressDialog> {
       }
 
       try {
-        await dio.download(widget.wallpaper.imageUrl, savePath,
-            onReceiveProgress: onProgress);
+        await dio.download(
+          widget.wallpaper.imageUrl,
+          savePath,
+          onReceiveProgress: onProgress,
+        );
       } catch (e) {
         // ✅ إعادة المحاولة بالنطاق الآخر بدل إظهار فشل مباشر
         final alt = widget.wallpaper.fallbackUrl;
@@ -2169,31 +2285,41 @@ class _DownloadProgressDialogState extends State<_DownloadProgressDialog> {
     return AlertDialog(
       backgroundColor: const Color(0xFF1A2533),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: Text(_done ? 'تم التحميل!' : (_error ? 'خطأ' : 'جاري التحميل'),
-          style: AppFonts.poppins(
-              color: Colors.white, fontWeight: FontWeight.bold)),
+      title: Text(
+        _done ? 'تم التحميل!' : (_error ? 'خطأ' : 'جاري التحميل'),
+        style: AppFonts.poppins(
+          color: Colors.white,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(widget.wallpaper.title,
-              style: AppFonts.poppins(color: Colors.grey[400], fontSize: 12),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis),
+          Text(
+            widget.wallpaper.title,
+            style: AppFonts.poppins(color: Colors.grey[400], fontSize: 12),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
           const SizedBox(height: 20),
           if (!_done && !_error)
             LinearProgressIndicator(
-                value: _progress == 0 ? null : _progress,
-                backgroundColor: Colors.grey[800],
-                valueColor:
-                    const AlwaysStoppedAnimation<Color>(Colors.blueAccent),
-                borderRadius: BorderRadius.circular(8),
-                minHeight: 8)
+              value: _progress == 0 ? null : _progress,
+              backgroundColor: Colors.grey[800],
+              valueColor: const AlwaysStoppedAnimation<Color>(
+                Colors.blueAccent,
+              ),
+              borderRadius: BorderRadius.circular(8),
+              minHeight: 8,
+            )
           else
             Container(
-                height: 8,
-                decoration: BoxDecoration(
-                    color: _done ? Colors.green : Colors.red,
-                    borderRadius: BorderRadius.circular(8))),
+              height: 8,
+              decoration: BoxDecoration(
+                color: _done ? Colors.green : Colors.red,
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
@@ -2204,17 +2330,19 @@ class _DownloadProgressDialogState extends State<_DownloadProgressDialog> {
               const SizedBox(width: 6),
               Expanded(
                 child: Text(
-                    _done || _error
-                        ? _status
-                        : '${(_progress * 100).toStringAsFixed(0)}%',
-                    style: AppFonts.poppins(
-                        color: _done
-                            ? Colors.green
-                            : (_error ? Colors.red : Colors.white70),
-                        fontSize: 13),
-                    textAlign: TextAlign.center,
-                    overflow: TextOverflow.ellipsis,
-                    maxLines: 2),
+                  _done || _error
+                      ? _status
+                      : '${(_progress * 100).toStringAsFixed(0)}%',
+                  style: AppFonts.poppins(
+                    color: _done
+                        ? Colors.green
+                        : (_error ? Colors.red : Colors.white70),
+                    fontSize: 13,
+                  ),
+                  textAlign: TextAlign.center,
+                  overflow: TextOverflow.ellipsis,
+                  maxLines: 2,
+                ),
               ),
             ],
           ),
@@ -2313,8 +2441,9 @@ class FavoritesProvider with ChangeNotifier {
     final sorted = [...items]..sort((a, b) => a.index.compareTo(b.index));
     for (final item in sorted) {
       if (_favoriteIds.contains(item.wallpaper.id)) continue;
-      final index =
-          item.index < _favorites.length ? item.index : _favorites.length;
+      final index = item.index < _favorites.length
+          ? item.index
+          : _favorites.length;
       _favorites.insert(index, item.wallpaper);
       _favoriteIds.add(item.wallpaper.id);
     }
@@ -2338,7 +2467,9 @@ class FavoritesProvider with ChangeNotifier {
   Future<void> _save() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setStringList(
-        'favorites', _favorites.map((w) => jsonEncode(w.toJson())).toList());
+      'favorites',
+      _favorites.map((w) => jsonEncode(w.toJson())).toList(),
+    );
   }
 }
 
@@ -2371,12 +2502,15 @@ void watchAdForCoins(BuildContext context) {
       await coinsProvider.addCoins(5);
       messenger.showSnackBar(
         SnackBar(
-          content: Text('🎉 حصلت على 5 عملات! رصيدك: ${coinsProvider.coins} 🪙',
-              style: AppFonts.poppins()),
+          content: Text(
+            '🎉 حصلت على 5 عملات! رصيدك: ${coinsProvider.coins} 🪙',
+            style: AppFonts.poppins(),
+          ),
           backgroundColor: Colors.green[700],
           behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
     },
@@ -2385,12 +2519,15 @@ void watchAdForCoins(BuildContext context) {
     onAdNotReady: () {
       messenger.showSnackBar(
         SnackBar(
-          content: Text('الإعلان غير جاهز بعد، حاول بعد لحظات',
-              style: AppFonts.poppins()),
+          content: Text(
+            'الإعلان غير جاهز بعد، حاول بعد لحظات',
+            style: AppFonts.poppins(),
+          ),
           backgroundColor: Colors.orange[800],
           behavior: SnackBarBehavior.floating,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
       );
     },
@@ -2407,9 +2544,13 @@ void showInsufficientCoinsDialog(BuildContext context) {
         children: [
           const Icon(Icons.monetization_on, color: Colors.amber),
           const SizedBox(width: 8),
-          Text('عملات غير كافية',
-              style: AppFonts.poppins(
-                  color: Colors.white, fontWeight: FontWeight.bold)),
+          Text(
+            'عملات غير كافية',
+            style: AppFonts.poppins(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
         ],
       ),
       content: Text(
@@ -2427,13 +2568,16 @@ void showInsufficientCoinsDialog(BuildContext context) {
             watchAdForCoins(context);
           },
           icon: const Icon(Icons.play_circle_outline, size: 18),
-          label: Text('شاهد إعلاناً (+5 🪙)',
-              style: AppFonts.poppins(fontWeight: FontWeight.w600)),
+          label: Text(
+            'شاهد إعلاناً (+5 🪙)',
+            style: AppFonts.poppins(fontWeight: FontWeight.w600),
+          ),
           style: ElevatedButton.styleFrom(
             backgroundColor: Colors.amber[700],
             foregroundColor: Colors.white,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         ),
       ],
@@ -2532,13 +2676,14 @@ class GlassContainer extends StatelessWidget {
   final double opacity;
   final EdgeInsetsGeometry padding;
   final BorderRadius borderRadius;
-  const GlassContainer(
-      {super.key,
-      required this.child,
-      this.blur = 10.0,
-      this.opacity = 0.08,
-      this.padding = EdgeInsets.zero,
-      this.borderRadius = const BorderRadius.all(Radius.circular(20))});
+  const GlassContainer({
+    super.key,
+    required this.child,
+    this.blur = 10.0,
+    this.opacity = 0.08,
+    this.padding = EdgeInsets.zero,
+    this.borderRadius = const BorderRadius.all(Radius.circular(20)),
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -2549,9 +2694,10 @@ class GlassContainer extends StatelessWidget {
         child: Container(
           padding: padding,
           decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: opacity),
-              borderRadius: borderRadius,
-              border: Border.all(color: Colors.white.withValues(alpha: 0.15))),
+            color: Colors.white.withValues(alpha: opacity),
+            borderRadius: borderRadius,
+            border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+          ),
           child: child,
         ),
       ),
@@ -2565,11 +2711,12 @@ class SolidPanel extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final double radius;
-  const SolidPanel(
-      {super.key,
-      required this.child,
-      this.padding = EdgeInsets.zero,
-      this.radius = 16});
+  const SolidPanel({
+    super.key,
+    required this.child,
+    this.padding = EdgeInsets.zero,
+    this.radius = 16,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -2627,11 +2774,13 @@ class _AppImageCacheManager extends CacheManager with ImageCacheManager {
   factory _AppImageCacheManager() => _instance;
 
   _AppImageCacheManager._()
-      : super(Config(
+    : super(
+        Config(
           _cacheKey,
           stalePeriod: const Duration(days: 7),
           maxNrOfCacheObjects: 1000,
-        ));
+        ),
+      );
 }
 
 /// ✅ صورة شبكية مع تراجع تلقائي: إذا فشل رابط المصغّر (وسيط خارجي محجوب
@@ -2811,8 +2960,9 @@ class ImageErrorBox extends StatelessWidget {
   const ImageErrorBox({super.key});
   @override
   Widget build(BuildContext context) => const ColoredBox(
-      color: Color(0xFF20262E),
-      child: Center(child: Icon(Icons.broken_image, color: Colors.grey)));
+    color: Color(0xFF20262E),
+    child: Center(child: Icon(Icons.broken_image, color: Colors.grey)),
+  );
 }
 
 class ShimmerLoadingCard extends StatelessWidget {
@@ -2823,8 +2973,11 @@ class ShimmerLoadingCard extends StatelessWidget {
       baseColor: Colors.grey[850]!,
       highlightColor: Colors.grey[700]!,
       child: Container(
-          decoration: BoxDecoration(
-              color: Colors.white, borderRadius: BorderRadius.circular(16))),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+        ),
+      ),
     );
   }
 }
@@ -2842,24 +2995,34 @@ class FavoriteButton extends StatelessWidget {
           onTap: () async {
             final messenger = ScaffoldMessenger.of(context);
             await favProvider.toggle(wallpaper);
-            messenger.showSnackBar(SnackBar(
-                content: Text(isFav ? '💔 حُذف من المفضلة' : '❤️ أُضيف للمفضلة',
-                    style: AppFonts.poppins()),
+            messenger.showSnackBar(
+              SnackBar(
+                content: Text(
+                  isFav ? '💔 حُذف من المفضلة' : '❤️ أُضيف للمفضلة',
+                  style: AppFonts.poppins(),
+                ),
                 duration: const Duration(seconds: 1),
                 behavior: SnackBarBehavior.floating,
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12))));
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            );
           },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 300),
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: isFav
-                    ? Colors.red.withValues(alpha: 0.3)
-                    : Colors.white.withValues(alpha: 0.1)),
-            child: Icon(isFav ? Icons.favorite : Icons.favorite_border,
-                color: isFav ? Colors.red : Colors.white, size: 24),
+              shape: BoxShape.circle,
+              color: isFav
+                  ? Colors.red.withValues(alpha: 0.3)
+                  : Colors.white.withValues(alpha: 0.1),
+            ),
+            child: Icon(
+              isFav ? Icons.favorite : Icons.favorite_border,
+              color: isFav ? Colors.red : Colors.white,
+              size: 24,
+            ),
           ),
         );
       },
@@ -2873,13 +3036,14 @@ class WallpaperCard extends StatelessWidget {
   final double? width;
   final double? height;
   final Object heroTag;
-  const WallpaperCard(
-      {super.key,
-      required this.wallpaper,
-      required this.heroTag,
-      this.onTap,
-      this.width,
-      this.height});
+  const WallpaperCard({
+    super.key,
+    required this.wallpaper,
+    required this.heroTag,
+    this.onTap,
+    this.width,
+    this.height,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -2891,36 +3055,45 @@ class WallpaperCard extends StatelessWidget {
           width: width,
           height: height,
           decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: [
-                BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.3),
-                    blurRadius: 8,
-                    offset: const Offset(0, 4))
-              ]),
+            borderRadius: BorderRadius.circular(14),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.3),
+                blurRadius: 8,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(14),
             child: Stack(
               fit: StackFit.expand,
               children: [
                 NetImage(
-                    url: wallpaper.thumbnailUrl,
-                    fallbackUrl: wallpaper.displayFallbackUrl,
-                    // عرض البطاقة الفعلي ~110-180 بكسل منطقي، فـ320 وفير
-                    memWidth: 320),
+                  url: wallpaper.thumbnailUrl,
+                  fallbackUrl: wallpaper.displayFallbackUrl,
+                  // عرض البطاقة الفعلي ~110-180 بكسل منطقي، فـ320 وفير
+                  memWidth: 320,
+                ),
                 const _BottomScrim(),
                 Positioned(
-                    bottom: 10,
-                    left: 8,
-                    child: _WallpaperCardCaption(wallpaper: wallpaper)),
+                  bottom: 10,
+                  left: 8,
+                  child: _WallpaperCardCaption(wallpaper: wallpaper),
+                ),
                 Positioned(
-                    top: 6,
-                    right: 6,
-                    child: Consumer<FavoritesProvider>(
-                        builder: (_, fav, __) => fav.isFavorite(wallpaper.id)
-                            ? const Icon(Icons.favorite,
-                                color: Colors.red, size: 16)
-                            : const SizedBox.shrink())),
+                  top: 6,
+                  right: 6,
+                  child: Consumer<FavoritesProvider>(
+                    builder: (_, fav, __) => fav.isFavorite(wallpaper.id)
+                        ? const Icon(
+                            Icons.favorite,
+                            color: Colors.red,
+                            size: 16,
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ),
               ],
             ),
           ),
@@ -2934,8 +3107,12 @@ class WallpaperCard169 extends StatelessWidget {
   final WallpaperModel wallpaper;
   final VoidCallback? onTap;
   final Object heroTag;
-  const WallpaperCard169(
-      {super.key, required this.wallpaper, required this.heroTag, this.onTap});
+  const WallpaperCard169({
+    super.key,
+    required this.wallpaper,
+    required this.heroTag,
+    this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -2949,14 +3126,16 @@ class WallpaperCard169 extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               NetImage(
-                  url: wallpaper.thumbnailUrl,
-                  fallbackUrl: wallpaper.displayFallbackUrl,
-                  memWidth: 560),
+                url: wallpaper.thumbnailUrl,
+                fallbackUrl: wallpaper.displayFallbackUrl,
+                memWidth: 560,
+              ),
               const _BottomScrim(),
               Positioned(
-                  bottom: 10,
-                  left: 12,
-                  child: _WallpaperCardCaption(wallpaper: wallpaper)),
+                bottom: 10,
+                left: 12,
+                child: _WallpaperCardCaption(wallpaper: wallpaper),
+              ),
             ],
           ),
         ),
@@ -3033,49 +3212,61 @@ class PrivacyPolicyScreen extends StatelessWidget {
         backgroundColor: Colors.transparent,
         body: Container(
           decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                Color(0xFF0F0F1A),
-                Color(0xFF0F2027),
-                Color(0xFF1A1A2E)
-              ])),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF0F0F1A), Color(0xFF0F2027), Color(0xFF1A1A2E)],
+            ),
+          ),
           child: SafeArea(
-            child: Column(children: [
-              Padding(
+            child: Column(
+              children: [
+                Padding(
                   padding: const EdgeInsets.fromLTRB(8, 8, 16, 0),
-                  child: Row(children: [
-                    IconButton(
-                        icon: const Icon(Icons.arrow_back_ios_new,
-                            color: Colors.white, size: 20),
-                        onPressed: () => Navigator.pop(context)),
-                    Text('سياسة الخصوصية',
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(
+                          Icons.arrow_back_ios_new,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                      Text(
+                        'سياسة الخصوصية',
                         style: AppFonts.poppins(
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                            fontSize: 18))
-                  ])),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: SolidPanel(
-                    radius: 20,
-                    padding: const EdgeInsets.all(20),
-                    child: SingleChildScrollView(
-                        child: Text(
-                      kPrivacyPolicyText,
-                      textAlign: TextAlign.right,
-                      textDirection: TextDirection.rtl,
-                      style: AppFonts.poppins(
-                          color: Colors.white.withValues(alpha: 0.88),
-                          fontSize: 13.5,
-                          height: 1.9),
-                    )),
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                          fontSize: 18,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              ),
-            ]),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: SolidPanel(
+                      radius: 20,
+                      padding: const EdgeInsets.all(20),
+                      child: SingleChildScrollView(
+                        child: Text(
+                          kPrivacyPolicyText,
+                          textAlign: TextAlign.right,
+                          textDirection: TextDirection.rtl,
+                          style: AppFonts.poppins(
+                            color: Colors.white.withValues(alpha: 0.88),
+                            fontSize: 13.5,
+                            height: 1.9,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -3097,7 +3288,8 @@ class _PrivacyPolicyDialogState extends State<PrivacyPolicyDialog> {
   void initState() {
     super.initState();
     _scrollController.addListener(() {
-      final reachedEnd = _scrollController.position.pixels >=
+      final reachedEnd =
+          _scrollController.position.pixels >=
           _scrollController.position.maxScrollExtent - 20;
       if (reachedEnd && !_scrolledToEnd) {
         setState(() => _scrolledToEnd = true);
@@ -3124,106 +3316,145 @@ class _PrivacyPolicyDialogState extends State<PrivacyPolicyDialog> {
           insetPadding: const EdgeInsets.all(16),
           child: Container(
             constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.78),
+              maxHeight: MediaQuery.of(context).size.height * 0.78,
+            ),
             decoration: BoxDecoration(
-                gradient: const LinearGradient(
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                    colors: [Color(0xFF0F2027), Color(0xFF1A1A2E)]),
-                borderRadius: BorderRadius.circular(24),
-                border:
-                    Border.all(color: Colors.white.withValues(alpha: 0.15))),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Container(
-                padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
-                decoration: BoxDecoration(
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFF0F2027), Color(0xFF1A1A2E)],
+              ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+                  decoration: BoxDecoration(
                     border: Border(
-                        bottom: BorderSide(
-                            color: Colors.white.withValues(alpha: 0.1)))),
-                child: Row(children: [
-                  Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
+                      bottom: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.1),
+                      ),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
                           color: Colors.blueAccent.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(10)),
-                      child: const Icon(Icons.privacy_tip_outlined,
-                          color: Colors.blueAccent, size: 22)),
-                  const SizedBox(width: 12),
-                  Expanded(
-                      child: Column(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.privacy_tip_outlined,
+                          color: Colors.blueAccent,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                        Text('سياسة الخصوصية',
-                            style: AppFonts.poppins(
+                            Text(
+                              'سياسة الخصوصية',
+                              style: AppFonts.poppins(
                                 color: Colors.white,
                                 fontWeight: FontWeight.bold,
-                                fontSize: 17)),
-                        Text('يرجى القراءة قبل المتابعة',
-                            style: AppFonts.poppins(
-                                color: Colors.grey[400], fontSize: 12))
-                      ])),
-                ]),
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Scrollbar(
-                    controller: _scrollController,
-                    thumbVisibility: true,
-                    child: SingleChildScrollView(
+                                fontSize: 17,
+                              ),
+                            ),
+                            Text(
+                              'يرجى القراءة قبل المتابعة',
+                              style: AppFonts.poppins(
+                                color: Colors.grey[400],
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Scrollbar(
+                      controller: _scrollController,
+                      thumbVisibility: true,
+                      child: SingleChildScrollView(
                         controller: _scrollController,
                         child: Text(
                           kPrivacyPolicyText,
                           textAlign: TextAlign.right,
                           textDirection: TextDirection.rtl,
                           style: AppFonts.poppins(
-                              color: Colors.white.withValues(alpha: 0.85),
-                              fontSize: 13,
-                              height: 1.8),
-                        )),
+                            color: Colors.white.withValues(alpha: 0.85),
+                            fontSize: 13,
+                            height: 1.8,
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              if (!_scrolledToEnd)
-                Padding(
+                if (!_scrolledToEnd)
+                  Padding(
                     padding: const EdgeInsets.only(bottom: 4),
                     child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(Icons.keyboard_arrow_down,
-                              color: Colors.blueAccent.withValues(alpha: 0.7),
-                              size: 18),
-                          Text('مرر للأسفل للمتابعة',
-                              style: AppFonts.poppins(
-                                  color: Colors.grey[500], fontSize: 11))
-                        ])),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                child: SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: _scrolledToEnd
-                        ? () async {
-                            final navigator = Navigator.of(context);
-                            await context.read<PrivacyProvider>().accept();
-                            navigator.pop();
-                          }
-                        : null,
-                    style: ElevatedButton.styleFrom(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.keyboard_arrow_down,
+                          color: Colors.blueAccent.withValues(alpha: 0.7),
+                          size: 18,
+                        ),
+                        Text(
+                          'مرر للأسفل للمتابعة',
+                          style: AppFonts.poppins(
+                            color: Colors.grey[500],
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: _scrolledToEnd
+                          ? () async {
+                              final navigator = Navigator.of(context);
+                              await context.read<PrivacyProvider>().accept();
+                              navigator.pop();
+                            }
+                          : null,
+                      style: ElevatedButton.styleFrom(
                         backgroundColor: Colors.blueAccent,
                         padding: const EdgeInsets.symmetric(vertical: 15),
                         shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(16)),
-                        elevation: 0),
-                    child: Text('أوافق على سياسة الخصوصية',
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        elevation: 0,
+                      ),
+                      child: Text(
+                        'أوافق على سياسة الخصوصية',
                         style: AppFonts.poppins(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14)),
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-            ]),
+              ],
+            ),
           ),
         ),
       ),
@@ -3269,18 +3500,30 @@ class _SplashScreenState extends State<SplashScreen>
   void initState() {
     super.initState();
     SystemChrome.setSystemUIOverlayStyle(
-        const SystemUiOverlayStyle(statusBarColor: Colors.transparent));
+      const SystemUiOverlayStyle(statusBarColor: Colors.transparent),
+    );
     _controller = AnimationController(
-        vsync: this, duration: const Duration(milliseconds: 1200));
-    _fadeAnim = Tween<double>(begin: 0, end: 1).animate(CurvedAnimation(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    );
+    _fadeAnim = Tween<double>(begin: 0, end: 1).animate(
+      CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0, 0.5, curve: Curves.easeIn)));
-    _scaleAnim = Tween<double>(begin: 0.6, end: 1).animate(CurvedAnimation(
+        curve: const Interval(0, 0.5, curve: Curves.easeIn),
+      ),
+    );
+    _scaleAnim = Tween<double>(begin: 0.6, end: 1).animate(
+      CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0, 0.6, curve: Curves.elasticOut)));
-    _textFadeAnim = Tween<double>(begin: 0, end: 1).animate(CurvedAnimation(
+        curve: const Interval(0, 0.6, curve: Curves.elasticOut),
+      ),
+    );
+    _textFadeAnim = Tween<double>(begin: 0, end: 1).animate(
+      CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.5, 1.0, curve: Curves.easeIn)));
+        curve: const Interval(0.5, 1.0, curve: Curves.easeIn),
+      ),
+    );
     _controller.forward();
 
     // ابدأ الجلب المسبق بعد رسم شاشة البداية حتى لا ينافس أول إطار.
@@ -3297,17 +3540,22 @@ class _SplashScreenState extends State<SplashScreen>
       if (adFinished && splashTimeElapsed) {
         navigated = true;
         if (!mounted) return;
-        Navigator.of(context).pushReplacement(PageRouteBuilder(
+        Navigator.of(context).pushReplacement(
+          PageRouteBuilder(
             pageBuilder: (_, anim, __) =>
                 FadeTransition(opacity: anim, child: const MainLayout()),
-            transitionDuration: const Duration(milliseconds: 400)));
+            transitionDuration: const Duration(milliseconds: 400),
+          ),
+        );
       }
     }
 
-    AdMobManager().showAppOpenAd(onComplete: () {
-      adFinished = true;
-      maybeNavigate();
-    });
+    AdMobManager().showAppOpenAd(
+      onComplete: () {
+        adFinished = true;
+        maybeNavigate();
+      },
+    );
 
     Future.delayed(const Duration(milliseconds: 1500), () {
       splashTimeElapsed = true;
@@ -3326,83 +3574,108 @@ class _SplashScreenState extends State<SplashScreen>
     return Scaffold(
       body: Container(
         decoration: const BoxDecoration(
-            gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-              Color(0xFF0A1628),
-              Color(0xFF0F2027),
-              Color(0xFF1A1035)
-            ])),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF0A1628), Color(0xFF0F2027), Color(0xFF1A1035)],
+          ),
+        ),
         child: Center(
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            AnimatedBuilder(
-              animation: _controller,
-              builder: (_, __) => Opacity(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              AnimatedBuilder(
+                animation: _controller,
+                builder: (_, __) => Opacity(
                   opacity: _fadeAnim.value,
                   child: Transform.scale(
-                      scale: _scaleAnim.value,
-                      child: Container(
-                          width: 130,
-                          height: 130,
-                          decoration: BoxDecoration(
+                    scale: _scaleAnim.value,
+                    child: Container(
+                      width: 130,
+                      height: 130,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(30),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.blue.withValues(alpha: 0.4),
+                            blurRadius: 30,
+                            spreadRadius: 5,
+                          ),
+                          BoxShadow(
+                            color: Colors.purple.withValues(alpha: 0.3),
+                            blurRadius: 50,
+                            spreadRadius: 10,
+                          ),
+                        ],
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(30),
+                        child: Image.asset(
+                          'assets/icon.png',
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            decoration: BoxDecoration(
                               borderRadius: BorderRadius.circular(30),
-                              boxShadow: [
-                                BoxShadow(
-                                    color: Colors.blue.withValues(alpha: 0.4),
-                                    blurRadius: 30,
-                                    spreadRadius: 5),
-                                BoxShadow(
-                                    color: Colors.purple.withValues(alpha: 0.3),
-                                    blurRadius: 50,
-                                    spreadRadius: 10)
-                              ]),
-                          child: ClipRRect(
-                              borderRadius: BorderRadius.circular(30),
-                              child: Image.asset('assets/icon.png',
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => Container(
-                                      decoration: BoxDecoration(
-                                          borderRadius:
-                                              BorderRadius.circular(30),
-                                          gradient: const LinearGradient(
-                                              colors: [
-                                                Color(0xFF1565C0),
-                                                Color(0xFF7B1FA2)
-                                              ])),
-                                      child: const Icon(Icons.wallpaper,
-                                          color: Colors.white, size: 60))))))),
-            ),
-            const SizedBox(height: 28),
-            AnimatedBuilder(
-              animation: _controller,
-              builder: (_, __) => Opacity(
+                              gradient: const LinearGradient(
+                                colors: [Color(0xFF1565C0), Color(0xFF7B1FA2)],
+                              ),
+                            ),
+                            child: const Icon(
+                              Icons.wallpaper,
+                              color: Colors.white,
+                              size: 60,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 28),
+              AnimatedBuilder(
+                animation: _controller,
+                builder: (_, __) => Opacity(
                   opacity: _textFadeAnim.value,
-                  child: Column(children: [
-                    Text('مرحباً 👋',
+                  child: Column(
+                    children: [
+                      Text(
+                        'مرحباً 👋',
                         style: AppFonts.poppins(
-                            color: Colors.white,
-                            fontSize: 32,
-                            fontWeight: FontWeight.bold)),
-                    const SizedBox(height: 8),
-                    Text('اكتشف أجمل الخلفيات',
+                          color: Colors.white,
+                          fontSize: 32,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'اكتشف أجمل الخلفيات',
                         style: AppFonts.poppins(
-                            color: Colors.white60, fontSize: 16))
-                  ])),
-            ),
-            const SizedBox(height: 60),
-            AnimatedBuilder(
-              animation: _controller,
-              builder: (_, __) => Opacity(
+                          color: Colors.white60,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 60),
+              AnimatedBuilder(
+                animation: _controller,
+                builder: (_, __) => Opacity(
                   opacity: _textFadeAnim.value,
                   child: SizedBox(
-                      width: 40,
-                      height: 40,
-                      child: CircularProgressIndicator(
-                          color: Colors.blueAccent.withValues(alpha: 0.8),
-                          strokeWidth: 2.5))),
-            ),
-          ]),
+                    width: 40,
+                    height: 40,
+                    child: CircularProgressIndicator(
+                      color: Colors.blueAccent.withValues(alpha: 0.8),
+                      strokeWidth: 2.5,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -3417,12 +3690,13 @@ class PreviewScreen extends StatefulWidget {
   final Object heroTag;
   final List<WallpaperModel> wallpapers;
   final int initialIndex;
-  const PreviewScreen(
-      {super.key,
-      required this.wallpaper,
-      required this.heroTag,
-      required this.wallpapers,
-      required this.initialIndex});
+  const PreviewScreen({
+    super.key,
+    required this.wallpaper,
+    required this.heroTag,
+    required this.wallpapers,
+    required this.initialIndex,
+  });
 
   @override
   State<PreviewScreen> createState() => _PreviewScreenState();
@@ -3479,108 +3753,161 @@ class _PreviewScreenState extends State<PreviewScreen> {
             memWidth: decodeWidth,
           );
 
-          return Stack(children: [
-            Positioned.fill(
+          return Stack(
+            children: [
+              Positioned.fill(
                 child: index == widget.initialIndex
                     ? Hero(tag: widget.heroTag, child: image)
-                    : image),
-            const Positioned.fill(child: _PreviewScrim()),
-            Positioned(
-              top: 48,
-              left: 16,
-              right: 16,
-              child: GlassContainer(
-                opacity: 0.12,
-                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                borderRadius: BorderRadius.circular(30),
-                child: Row(children: [
-                  IconButton(
-                      icon: const Icon(Icons.arrow_back_ios_new,
-                          color: Colors.white, size: 20),
-                      onPressed: () => Navigator.pop(context)),
-                  const Spacer(),
-                  FavoriteButton(wallpaper: wallpaper),
-                  const SizedBox(width: 4),
-                  IconButton(
-                      icon: const Icon(Icons.share,
-                          color: Colors.white, size: 22),
-                      onPressed: () => SharePlus.instance.share(ShareParams(
-                          text:
-                              'شاهد هذه الخلفية الرائعة: ${wallpaper.title}\n${wallpaper.imageUrl}'))),
-                ]),
+                    : image,
               ),
-            ),
-            Positioned(
-              bottom: 40,
-              left: 16,
-              right: 16,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const ResponsiveBannerAdWidget(),
-                const SizedBox(height: 8),
-                GlassContainer(
-                  opacity: 0.14,
-                  padding: const EdgeInsets.all(18),
-                  borderRadius: BorderRadius.circular(24),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Row(children: [
-                      Expanded(
-                          child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                            Text(wallpaper.title,
-                                style: AppFonts.poppins(
-                                    color: Colors.white,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.bold),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis),
-                            Text(
-                                '${wallpaper.category} • ${wallpaper.width}×${wallpaper.height}',
-                                style: AppFonts.poppins(
-                                    color: Colors.grey[400], fontSize: 11))
-                          ])),
-                      Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                              color: Colors.blueAccent.withValues(alpha: 0.25),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                  color: Colors.blueAccent
-                                      .withValues(alpha: 0.5))),
-                          child: Text(wallpaper.isLandscape ? '16:9' : '9:16',
-                              style: AppFonts.poppins(
-                                  color: Colors.blueAccent,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600))),
-                    ]),
-                    const SizedBox(height: 14),
-                    Row(children: [
-                      Expanded(
-                        child: _ActionButton(
-                          icon: Icons.download_rounded,
-                          label: 'تحميل (10 🪙)',
-                          color: Colors.blueAccent,
-                          onTap: () => _handleDownload(context, wallpaper),
+              const Positioned.fill(child: _PreviewScrim()),
+              Positioned(
+                top: 48,
+                left: 16,
+                right: 16,
+                child: GlassContainer(
+                  opacity: 0.12,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 4,
+                  ),
+                  borderRadius: BorderRadius.circular(30),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        icon: const Icon(
+                          Icons.arrow_back_ios_new,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                      const Spacer(),
+                      FavoriteButton(wallpaper: wallpaper),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        icon: const Icon(
+                          Icons.share,
+                          color: Colors.white,
+                          size: 22,
+                        ),
+                        onPressed: () => SharePlus.instance.share(
+                          ShareParams(
+                            text:
+                                'شاهد هذه الخلفية الرائعة: ${wallpaper.title}\n${wallpaper.imageUrl}',
+                          ),
                         ),
                       ),
-                    ]),
-                  ]),
+                    ],
+                  ),
                 ),
-              ]),
-            ),
-            Positioned(
+              ),
+              Positioned(
+                bottom: 40,
+                left: 16,
+                right: 16,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const ResponsiveBannerAdWidget(),
+                    const SizedBox(height: 8),
+                    GlassContainer(
+                      opacity: 0.14,
+                      padding: const EdgeInsets.all(18),
+                      borderRadius: BorderRadius.circular(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      wallpaper.title,
+                                      style: AppFonts.poppins(
+                                        color: Colors.white,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    Text(
+                                      '${wallpaper.category} • ${wallpaper.width}×${wallpaper.height}',
+                                      style: AppFonts.poppins(
+                                        color: Colors.grey[400],
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.blueAccent.withValues(
+                                    alpha: 0.25,
+                                  ),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: Colors.blueAccent.withValues(
+                                      alpha: 0.5,
+                                    ),
+                                  ),
+                                ),
+                                child: Text(
+                                  wallpaper.isLandscape ? '16:9' : '9:16',
+                                  style: AppFonts.poppins(
+                                    color: Colors.blueAccent,
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 14),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _ActionButton(
+                                  icon: Icons.download_rounded,
+                                  label: 'تحميل (10 🪙)',
+                                  color: Colors.blueAccent,
+                                  onTap: () =>
+                                      _handleDownload(context, wallpaper),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
                 bottom: 20,
                 left: 0,
                 right: 0,
                 child: Center(
-                    child: Text(
-                        '${_currentIndex + 1}/${widget.wallpapers.length}',
-                        style: AppFonts.poppins(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600)))),
-          ]);
+                  child: Text(
+                    '${_currentIndex + 1}/${widget.wallpapers.length}',
+                    style: AppFonts.poppins(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
         },
       ),
     );
@@ -3614,26 +3941,29 @@ class _ActionButton extends StatelessWidget {
   final String label;
   final Color color;
   final VoidCallback onTap;
-  const _ActionButton(
-      {required this.icon,
-      required this.label,
-      required this.color,
-      required this.onTap});
+  const _ActionButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
     return ElevatedButton.icon(
       onPressed: onTap,
       icon: Icon(icon, size: 18),
-      label: Text(label,
-          style: AppFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600)),
+      label: Text(
+        label,
+        style: AppFonts.poppins(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
       style: ElevatedButton.styleFrom(
-          backgroundColor: color,
-          foregroundColor: Colors.white,
-          padding: const EdgeInsets.symmetric(vertical: 13),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-          elevation: 0),
+        backgroundColor: color,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(vertical: 13),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        elevation: 0,
+      ),
     );
   }
 }
@@ -3651,17 +3981,28 @@ class CategoryWallpapersScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: const Color(0xFF0F1620),
       appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          leading: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new,
-                  color: Colors.white, size: 20),
-              onPressed: () => Navigator.pop(context)),
-          title: Text(categoryName,
-              style: AppFonts.poppins(
-                  fontWeight: FontWeight.bold, color: Colors.white))),
-      body:
-          _WallpaperGridLoader(categoryName: categoryName, isLandscape: is169),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(
+            Icons.arrow_back_ios_new,
+            color: Colors.white,
+            size: 20,
+          ),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(
+          categoryName,
+          style: AppFonts.poppins(
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
+      ),
+      body: _WallpaperGridLoader(
+        categoryName: categoryName,
+        isLandscape: is169,
+      ),
     );
   }
 }
@@ -3669,8 +4010,10 @@ class CategoryWallpapersScreen extends StatelessWidget {
 class _WallpaperGridLoader extends StatefulWidget {
   final String categoryName;
   final bool isLandscape;
-  const _WallpaperGridLoader(
-      {required this.categoryName, this.isLandscape = false});
+  const _WallpaperGridLoader({
+    required this.categoryName,
+    this.isLandscape = false,
+  });
 
   @override
   State<_WallpaperGridLoader> createState() => _WallpaperGridLoaderState();
@@ -3718,22 +4061,30 @@ class _WallpaperGridLoaderState extends State<_WallpaperGridLoader>
     await _future;
   }
 
-  void _navigateWithAd(WallpaperModel wallpaper, Object heroTag,
-      List<WallpaperModel> wallpapers, int initialIndex) {
+  void _navigateWithAd(
+    WallpaperModel wallpaper,
+    Object heroTag,
+    List<WallpaperModel> wallpapers,
+    int initialIndex,
+  ) {
     AdMobManager().trackWallpaperView(
       onAdComplete: () {
         if (!mounted) return;
         Navigator.push(
-            context,
-            PageRouteBuilder(
-                pageBuilder: (_, anim, __) => FadeTransition(
-                    opacity: anim,
-                    child: PreviewScreen(
-                        wallpaper: wallpaper,
-                        heroTag: heroTag,
-                        wallpapers: wallpapers,
-                        initialIndex: initialIndex)),
-                transitionDuration: const Duration(milliseconds: 280)));
+          context,
+          PageRouteBuilder(
+            pageBuilder: (_, anim, __) => FadeTransition(
+              opacity: anim,
+              child: PreviewScreen(
+                wallpaper: wallpaper,
+                heroTag: heroTag,
+                wallpapers: wallpapers,
+                initialIndex: initialIndex,
+              ),
+            ),
+            transitionDuration: const Duration(milliseconds: 280),
+          ),
+        );
       },
     );
   }
@@ -3749,131 +4100,168 @@ class _WallpaperGridLoaderState extends State<_WallpaperGridLoader>
         }
         if (!snapshot.hasData || snapshot.data!.isEmpty) {
           return Center(
-              child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
                 Icon(Icons.folder_open, size: 64, color: Colors.grey[600]),
                 const SizedBox(height: 16),
-                Text('لا توجد صور',
-                    style: AppFonts.poppins(color: Colors.grey)),
+                Text(
+                  'لا توجد صور',
+                  style: AppFonts.poppins(color: Colors.grey),
+                ),
                 const SizedBox(height: 16),
                 ElevatedButton.icon(
-                    onPressed: _refresh,
-                    icon: const Icon(Icons.refresh),
-                    label: Text('إعادة المحاولة', style: AppFonts.poppins()),
-                    style: ElevatedButton.styleFrom(
-                        backgroundColor: Colors.blueAccent,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12))))
-              ]));
+                  onPressed: _refresh,
+                  icon: const Icon(Icons.refresh),
+                  label: Text('إعادة المحاولة', style: AppFonts.poppins()),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.blueAccent,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
         }
         final wallpapers = snapshot.data!;
         final total = wallpapers.length;
         final shown = _visible > total ? total : _visible;
 
-        return Column(children: [
-          const ResponsiveBannerAdWidget(),
-          Expanded(
-            child: NotificationListener<ScrollNotification>(
-              onNotification: (n) => _onScroll(n, total),
-              child: RefreshIndicator(
-                onRefresh: _refresh,
-                color: Colors.blueAccent,
-                child: widget.isLandscape
-                    ? ListView.builder(
-                        scrollCacheExtent: const ScrollCacheExtent.pixels(250),
-                        key: PageStorageKey<String>(
-                            'list_${widget.categoryName}'),
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-                        itemCount: shown,
-                        addAutomaticKeepAlives: false,
-                        itemBuilder: (context, index) {
-                          final heroTag =
-                              'grid_${widget.categoryName}_${wallpapers[index].id}_$index';
-                          return Padding(
+        return Column(
+          children: [
+            const ResponsiveBannerAdWidget(),
+            Expanded(
+              child: NotificationListener<ScrollNotification>(
+                onNotification: (n) => _onScroll(n, total),
+                child: RefreshIndicator(
+                  onRefresh: _refresh,
+                  color: Colors.blueAccent,
+                  child: widget.isLandscape
+                      ? ListView.builder(
+                          scrollCacheExtent: const ScrollCacheExtent.pixels(
+                            250,
+                          ),
+                          key: PageStorageKey<String>(
+                            'list_${widget.categoryName}',
+                          ),
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                          itemCount: shown,
+                          addAutomaticKeepAlives: false,
+                          itemBuilder: (context, index) {
+                            final heroTag =
+                                'grid_${widget.categoryName}_${wallpapers[index].id}_$index';
+                            return Padding(
                               padding: const EdgeInsets.only(bottom: 12),
                               child: AspectRatio(
-                                  aspectRatio: 16 / 9,
-                                  child: RepaintBoundary(
-                                    child: WallpaperCard169(
-                                        wallpaper: wallpapers[index],
-                                        heroTag: heroTag,
-                                        onTap: () => _navigateWithAd(
-                                            wallpapers[index],
-                                            heroTag,
-                                            wallpapers,
-                                            index)),
-                                  )));
-                        },
-                      )
-                    : GridView.builder(
-                        scrollCacheExtent: const ScrollCacheExtent.pixels(250),
-                        key: PageStorageKey<String>(
-                            'grid_${widget.categoryName}'),
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-                        addAutomaticKeepAlives: false,
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
+                                aspectRatio: 16 / 9,
+                                child: RepaintBoundary(
+                                  child: WallpaperCard169(
+                                    wallpaper: wallpapers[index],
+                                    heroTag: heroTag,
+                                    onTap: () => _navigateWithAd(
+                                      wallpapers[index],
+                                      heroTag,
+                                      wallpapers,
+                                      index,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            );
+                          },
+                        )
+                      : GridView.builder(
+                          scrollCacheExtent: const ScrollCacheExtent.pixels(
+                            250,
+                          ),
+                          key: PageStorageKey<String>(
+                            'grid_${widget.categoryName}',
+                          ),
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+                          addAutomaticKeepAlives: false,
+                          gridDelegate:
+                              const SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount: 2,
                                 childAspectRatio: 0.65,
                                 crossAxisSpacing: 12,
-                                mainAxisSpacing: 12),
-                        itemCount: shown,
-                        itemBuilder: (context, index) {
-                          final heroTag =
-                              'grid_${widget.categoryName}_${wallpapers[index].id}_$index';
-                          return RepaintBoundary(
-                            child: WallpaperCard(
+                                mainAxisSpacing: 12,
+                              ),
+                          itemCount: shown,
+                          itemBuilder: (context, index) {
+                            final heroTag =
+                                'grid_${widget.categoryName}_${wallpapers[index].id}_$index';
+                            return RepaintBoundary(
+                              child: WallpaperCard(
                                 wallpaper: wallpapers[index],
                                 heroTag: heroTag,
-                                onTap: () => _navigateWithAd(wallpapers[index],
-                                    heroTag, wallpapers, index)),
-                          );
-                        },
-                      ),
+                                onTap: () => _navigateWithAd(
+                                  wallpapers[index],
+                                  heroTag,
+                                  wallpapers,
+                                  index,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                ),
               ),
             ),
-          ),
-          // مؤشر صغير يوضّح أن هناك المزيد قادماً
-          if (shown < total)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 92, top: 4),
-              child:
-                  Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                const SizedBox(
-                    width: 14,
-                    height: 14,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.blueAccent)),
-                const SizedBox(width: 8),
-                Text('$shown من $total',
-                    style: AppFonts.poppins(
-                        color: Colors.grey[500], fontSize: 12)),
-              ]),
-            ),
-        ]);
+            // مؤشر صغير يوضّح أن هناك المزيد قادماً
+            if (shown < total)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 92, top: 4),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.blueAccent,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      '$shown من $total',
+                      style: AppFonts.poppins(
+                        color: Colors.grey[500],
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        );
       },
     );
   }
 
   Widget _shimmerGrid() => GridView.builder(
-      padding: const EdgeInsets.all(16),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          childAspectRatio: 0.65,
-          crossAxisSpacing: 12,
-          mainAxisSpacing: 12),
-      itemCount: 8,
-      itemBuilder: (_, __) => const ShimmerLoadingCard());
+    padding: const EdgeInsets.all(16),
+    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: 2,
+      childAspectRatio: 0.65,
+      crossAxisSpacing: 12,
+      mainAxisSpacing: 12,
+    ),
+    itemCount: 8,
+    itemBuilder: (_, __) => const ShimmerLoadingCard(),
+  );
 
   Widget _shimmerLandscape() => ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: 4,
-      itemBuilder: (_, __) => const Padding(
-          padding: EdgeInsets.only(bottom: 12),
-          child:
-              AspectRatio(aspectRatio: 16 / 9, child: ShimmerLoadingCard())));
+    padding: const EdgeInsets.all(16),
+    itemCount: 4,
+    itemBuilder: (_, __) => const Padding(
+      padding: EdgeInsets.only(bottom: 12),
+      child: AspectRatio(aspectRatio: 16 / 9, child: ShimmerLoadingCard()),
+    ),
+  );
 }
 
 // =============================================================================
@@ -3888,129 +4276,171 @@ class HomeScreen extends StatelessWidget {
 
   void _navigateTo(BuildContext context, String category) {
     Navigator.push(
-        context,
-        MaterialPageRoute(
-            builder: (_) => CategoryWallpapersScreen(categoryName: category)));
+      context,
+      MaterialPageRoute(
+        builder: (_) => CategoryWallpapersScreen(categoryName: category),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return CustomScrollView(
-        scrollCacheExtent: const ScrollCacheExtent.pixels(300),
-        key: const PageStorageKey<String>('home_scroll'),
-        slivers: [
-          SliverAppBar(
-            floating: true,
-            snap: true,
-            backgroundColor: Colors.transparent,
-            title: Text('KM2 Wallpapers',
-                style: AppFonts.poppins(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 24,
-                    color: Colors.white)),
-            actions: [
-              Consumer<CoinsProvider>(
-                builder: (context, coins, _) => Container(
-                  margin: const EdgeInsets.only(right: 8),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                      color: Colors.amber.withValues(alpha: 0.15),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                          color: Colors.amber.withValues(alpha: 0.4))),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.monetization_on,
-                        color: Colors.amber, size: 18),
+      scrollCacheExtent: const ScrollCacheExtent.pixels(300),
+      key: const PageStorageKey<String>('home_scroll'),
+      slivers: [
+        SliverAppBar(
+          floating: true,
+          snap: true,
+          backgroundColor: Colors.transparent,
+          title: Text(
+            'KM2 Wallpapers',
+            style: AppFonts.poppins(
+              fontWeight: FontWeight.bold,
+              fontSize: 24,
+              color: Colors.white,
+            ),
+          ),
+          actions: [
+            Consumer<CoinsProvider>(
+              builder: (context, coins, _) => Container(
+                margin: const EdgeInsets.only(right: 8),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: Colors.amber.withValues(alpha: 0.4),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.monetization_on,
+                      color: Colors.amber,
+                      size: 18,
+                    ),
                     const SizedBox(width: 4),
-                    Text('${coins.coins}',
-                        style: AppFonts.poppins(
-                            color: Colors.amber,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14))
-                  ]),
+                    Text(
+                      '${coins.coins}',
+                      style: AppFonts.poppins(
+                        color: Colors.amber,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              IconButton(
-                  icon: const Icon(Icons.favorite_border, color: Colors.white),
-                  onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const FavoritesScreen()))),
-              IconButton(
-                  icon:
-                      const Icon(Icons.settings_outlined, color: Colors.white),
-                  onPressed: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const SettingsScreen()))),
-            ],
+            ),
+            IconButton(
+              icon: const Icon(Icons.favorite_border, color: Colors.white),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const FavoritesScreen()),
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.settings_outlined, color: Colors.white),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SettingsScreen()),
+              ),
+            ),
+          ],
+        ),
+        // 📢 الإعلان الخاص فوق السلايدر — لا يشغل أي مساحة إن لم يوجد
+        const SliverToBoxAdapter(child: _PromoBanner()),
+        const SliverToBoxAdapter(child: _TopAutoSlider169()),
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Center(child: SmartBannerAdWidget()),
           ),
-          // 📢 الإعلان الخاص فوق السلايدر — لا يشغل أي مساحة إن لم يوجد
-          const SliverToBoxAdapter(child: _PromoBanner()),
-          const SliverToBoxAdapter(child: _TopAutoSlider169()),
-          const SliverToBoxAdapter(
-              child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Center(child: SmartBannerAdWidget()))),
-          _sectionHeader(context, 'New', 'New'),
-          _horizontalList(context, 'New'),
-          _sectionHeader(context, 'Sport', 'Sport'),
-          _horizontalList(context, 'Sport'),
-          _sectionHeader(context, 'Anime', 'Anime'),
-          _horizontalList(context, 'Anime'),
-          _sectionHeader(context, 'Cars', 'Cars'),
-          _horizontalList(context, 'Cars'),
-          _sectionHeader(context, 'Nature', 'Nature'),
-          _horizontalList(context, 'Nature'),
-          _sectionHeader(context, 'Space', 'Space'),
-          _horizontalList(context, 'Space'),
-          _sectionHeader(context, '16:9', '16:9'),
-          _horizontalList(context, '16:9'),
-          _sectionHeader(context, 'Best', 'Best'),
-          _horizontalList(context, 'Best'),
-          const SliverToBoxAdapter(
-              child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Center(child: SmartBannerAdWidget()))),
-          ...MockData.categories.map((cat) => _categoryRow(context, cat)),
-          const SliverToBoxAdapter(child: SizedBox(height: 100)),
-        ]);
+        ),
+        _sectionHeader(context, 'New', 'New'),
+        _horizontalList(context, 'New'),
+        _sectionHeader(context, 'Sport', 'Sport'),
+        _horizontalList(context, 'Sport'),
+        _sectionHeader(context, 'Anime', 'Anime'),
+        _horizontalList(context, 'Anime'),
+        _sectionHeader(context, 'Cars', 'Cars'),
+        _horizontalList(context, 'Cars'),
+        _sectionHeader(context, 'Nature', 'Nature'),
+        _horizontalList(context, 'Nature'),
+        _sectionHeader(context, 'Space', 'Space'),
+        _horizontalList(context, 'Space'),
+        _sectionHeader(context, '16:9', '16:9'),
+        _horizontalList(context, '16:9'),
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Center(child: SmartBannerAdWidget()),
+          ),
+        ),
+        ...MockData.categories.map((cat) => _categoryRow(context, cat)),
+        const SliverToBoxAdapter(child: SizedBox(height: 100)),
+      ],
+    );
   }
 
   SliverToBoxAdapter _sectionHeader(
-      BuildContext context, String title, String category) {
+    BuildContext context,
+    String title,
+    String category,
+  ) {
     return SliverToBoxAdapter(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 20, 16, 10),
-        child:
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          Row(children: [
-            Container(
-                width: 4,
-                height: 24,
-                decoration: BoxDecoration(
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 4,
+                  height: 24,
+                  decoration: BoxDecoration(
                     color: Colors.blueAccent,
-                    borderRadius: BorderRadius.circular(2))),
-            const SizedBox(width: 10),
-            Text(title,
-                style: AppFonts.poppins(
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  title,
+                  style: AppFonts.poppins(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
-                    color: Colors.white)),
-            if (title == '16:9') ...[
-              const SizedBox(width: 8),
-              const Icon(Icons.aspect_ratio, color: Colors.blueAccent, size: 20)
-            ]
-          ]),
-          GestureDetector(
+                    color: Colors.white,
+                  ),
+                ),
+                if (title == '16:9') ...[
+                  const SizedBox(width: 8),
+                  const Icon(
+                    Icons.aspect_ratio,
+                    color: Colors.blueAccent,
+                    size: 20,
+                  ),
+                ],
+              ],
+            ),
+            GestureDetector(
               onTap: () => _navigateTo(context, category),
-              child: const Text('See All →',
-                  style: TextStyle(
-                      color: Colors.blueAccent,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14))),
-        ]),
+              child: const Text(
+                'See All →',
+                style: TextStyle(
+                  color: Colors.blueAccent,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 14,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -4031,16 +4461,20 @@ class HomeScreen extends StatelessWidget {
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return SizedBox(
-                height: cardHeight,
-                child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: horizontalPadding),
-                    itemCount: 4,
-                    separatorBuilder: (_, __) =>
-                        const SizedBox(width: cardSpacing),
-                    itemBuilder: (_, __) => SizedBox(
-                        width: cardWidth, child: const ShimmerLoadingCard())));
+              height: cardHeight,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: horizontalPadding,
+                ),
+                itemCount: 4,
+                separatorBuilder: (_, __) => const SizedBox(width: cardSpacing),
+                itemBuilder: (_, __) => SizedBox(
+                  width: cardWidth,
+                  child: const ShimmerLoadingCard(),
+                ),
+              ),
+            );
           }
           if (!snapshot.hasData || snapshot.data!.isEmpty) {
             return SizedBox(height: cardHeight);
@@ -4051,8 +4485,9 @@ class HomeScreen extends StatelessWidget {
             height: cardHeight,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              padding:
-                  const EdgeInsets.symmetric(horizontal: horizontalPadding),
+              padding: const EdgeInsets.symmetric(
+                horizontal: horizontalPadding,
+              ),
               itemCount: count,
               addAutomaticKeepAlives: false,
               separatorBuilder: (_, __) => const SizedBox(width: cardSpacing),
@@ -4069,17 +4504,22 @@ class HomeScreen extends StatelessWidget {
                       AdMobManager().trackWallpaperView(
                         onAdComplete: () {
                           Navigator.push(
-                              context,
-                              PageRouteBuilder(
-                                  pageBuilder: (_, anim, __) => FadeTransition(
-                                      opacity: anim,
-                                      child: PreviewScreen(
-                                          wallpaper: wallpapers[index],
-                                          heroTag: heroTag,
-                                          wallpapers: wallpapers,
-                                          initialIndex: index)),
-                                  transitionDuration:
-                                      const Duration(milliseconds: 280)));
+                            context,
+                            PageRouteBuilder(
+                              pageBuilder: (_, anim, __) => FadeTransition(
+                                opacity: anim,
+                                child: PreviewScreen(
+                                  wallpaper: wallpapers[index],
+                                  heroTag: heroTag,
+                                  wallpapers: wallpapers,
+                                  initialIndex: index,
+                                ),
+                              ),
+                              transitionDuration: const Duration(
+                                milliseconds: 280,
+                              ),
+                            ),
+                          );
                         },
                       );
                     },
@@ -4105,53 +4545,80 @@ class HomeScreen extends StatelessWidget {
               return Container(
                 height: 90,
                 decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
-                    color: Colors.white.withValues(alpha: 0.05)),
+                  borderRadius: BorderRadius.circular(16),
+                  color: Colors.white.withValues(alpha: 0.05),
+                ),
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: Stack(fit: StackFit.expand, children: [
-                    if (snapshot.hasData && snapshot.data!.isNotEmpty)
-                      NetImage(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (snapshot.hasData && snapshot.data!.isNotEmpty)
+                        NetImage(
                           url: snapshot.data![0].thumbnailUrl,
                           fallbackUrl: snapshot.data![0].displayFallbackUrl,
-                          memWidth: 300),
-                    Container(
+                          memWidth: 300,
+                        ),
+                      Container(
                         decoration: BoxDecoration(
-                            gradient: LinearGradient(colors: [
-                      Colors.black.withValues(alpha: 0.75),
-                      Colors.black.withValues(alpha: 0.3)
-                    ]))),
-                    Padding(
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.black.withValues(alpha: 0.75),
+                              Colors.black.withValues(alpha: 0.3),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Row(children: [
-                          Container(
+                        child: Row(
+                          children: [
+                            Container(
                               padding: const EdgeInsets.all(9),
                               decoration: BoxDecoration(
-                                  color:
-                                      cat.accentColor.withValues(alpha: 0.25),
-                                  borderRadius: BorderRadius.circular(12)),
-                              child: Icon(cat.icon,
-                                  color: cat.accentColor, size: 20)),
-                          const SizedBox(width: 14),
-                          Expanded(
+                                color: cat.accentColor.withValues(alpha: 0.25),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Icon(
+                                cat.icon,
+                                color: cat.accentColor,
+                                size: 20,
+                              ),
+                            ),
+                            const SizedBox(width: 14),
+                            Expanded(
                               child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                Text(cat.name,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    cat.name,
                                     style: AppFonts.poppins(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.bold,
-                                        fontSize: 15)),
-                                if (snapshot.hasData)
-                                  Text('${snapshot.data!.length} صورة',
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                                  if (snapshot.hasData)
+                                    Text(
+                                      '${snapshot.data!.length} صورة',
                                       style: AppFonts.poppins(
-                                          color: Colors.grey[400],
-                                          fontSize: 11))
-                              ])),
-                          const Icon(Icons.chevron_right, color: Colors.white70)
-                        ])),
-                  ]),
+                                        color: Colors.grey[400],
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            const Icon(
+                              Icons.chevron_right,
+                              color: Colors.white70,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               );
             },
@@ -4209,91 +4676,110 @@ class _PromoBannerState extends State<_PromoBanner> {
         onTap: promo.link.isEmpty ? null : () => _openLink(promo.link),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
-          child: Stack(children: [
-            if (promo.hasImage)
-              // ✅ الارتفاع يتبع الصورة نفسها: إن ذكر المالك aspectRatio
-              // نستخدمه فوراً (بلا قفزة في التخطيط)، وإلا نقيسه من الصورة
-              // بعد تحميلها. لا قصّ ولا فراغ مهما كان مقاس الصورة المرفوعة.
-              _PromoImage(promo: promo)
-            else
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    begin: Alignment.topRight,
-                    end: Alignment.bottomLeft,
-                    colors: [Color(0xFF1565C0), Color(0xFF7B1FA2)],
-                  ),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: _textBlock(promo, onImage: false),
-              ),
-
-            // النص فوق الصورة إن وُجد الاثنان معاً
-            if (promo.hasImage && promo.hasText)
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      stops: [0.35, 1.0],
-                      colors: [Colors.transparent, Color(0xD9000000)],
-                    ),
-                  ),
-                  child: Align(
-                    alignment: Alignment.bottomRight,
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: _textBlock(promo, onImage: true),
-                    ),
-                  ),
-                ),
-              ),
-
-            // زر إخفاء — احترام لخيار المستخدم داخل الجلسة الحالية
-            Positioned(
-              top: 6,
-              left: 6,
-              child: GestureDetector(
-                onTap: () => setState(() => _dismissed = true),
-                behavior: HitTestBehavior.opaque,
-                child: Container(
-                  padding: const EdgeInsets.all(5),
+          child: Stack(
+            children: [
+              if (promo.hasImage)
+                // ✅ الارتفاع يتبع الصورة نفسها: إن ذكر المالك aspectRatio
+                // نستخدمه فوراً (بلا قفزة في التخطيط)، وإلا نقيسه من الصورة
+                // بعد تحميلها. لا قصّ ولا فراغ مهما كان مقاس الصورة المرفوعة.
+                _PromoImage(promo: promo)
+              else
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
                   decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.black.withValues(alpha: 0.45),
-                  ),
-                  child: const Icon(Icons.close, color: Colors.white, size: 15),
-                ),
-              ),
-            ),
-
-            if (promo.link.isNotEmpty)
-              Positioned(
-                bottom: 8,
-                left: 10,
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.18),
+                    gradient: const LinearGradient(
+                      begin: Alignment.topRight,
+                      end: Alignment.bottomLeft,
+                      colors: [Color(0xFF1565C0), Color(0xFF7B1FA2)],
+                    ),
                     borderRadius: BorderRadius.circular(20),
-                    border:
-                        Border.all(color: Colors.white.withValues(alpha: 0.35)),
                   ),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.open_in_new,
-                        color: Colors.white, size: 12),
-                    const SizedBox(width: 5),
-                    Text('اضغط للفتح',
-                        style: AppFonts.poppins(
-                            color: Colors.white, fontSize: 10.5)),
-                  ]),
+                  child: _textBlock(promo, onImage: false),
+                ),
+
+              // النص فوق الصورة إن وُجد الاثنان معاً
+              if (promo.hasImage && promo.hasText)
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: [0.35, 1.0],
+                        colors: [Colors.transparent, Color(0xD9000000)],
+                      ),
+                    ),
+                    child: Align(
+                      alignment: Alignment.bottomRight,
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: _textBlock(promo, onImage: true),
+                      ),
+                    ),
+                  ),
+                ),
+
+              // زر إخفاء — احترام لخيار المستخدم داخل الجلسة الحالية
+              Positioned(
+                top: 6,
+                left: 6,
+                child: GestureDetector(
+                  onTap: () => setState(() => _dismissed = true),
+                  behavior: HitTestBehavior.opaque,
+                  child: Container(
+                    padding: const EdgeInsets.all(5),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: Colors.black.withValues(alpha: 0.45),
+                    ),
+                    child: const Icon(
+                      Icons.close,
+                      color: Colors.white,
+                      size: 15,
+                    ),
+                  ),
                 ),
               ),
-          ]),
+
+              if (promo.link.isNotEmpty)
+                Positioned(
+                  bottom: 8,
+                  left: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.open_in_new,
+                          color: Colors.white,
+                          size: 12,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          'اضغط للفتح',
+                          style: AppFonts.poppins(
+                            color: Colors.white,
+                            fontSize: 10.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -4305,28 +4791,34 @@ class _PromoBannerState extends State<_PromoBanner> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (promo.title.isNotEmpty)
-          Text(promo.title,
-              style: AppFonts.poppins(
-                  color: Colors.white,
-                  fontSize: onImage ? 16 : 17,
-                  fontWeight: FontWeight.bold,
-                  shadows: onImage
-                      ? const [Shadow(blurRadius: 6, color: Colors.black87)]
-                      : null),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis),
+          Text(
+            promo.title,
+            style: AppFonts.poppins(
+              color: Colors.white,
+              fontSize: onImage ? 16 : 17,
+              fontWeight: FontWeight.bold,
+              shadows: onImage
+                  ? const [Shadow(blurRadius: 6, color: Colors.black87)]
+                  : null,
+            ),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
         if (promo.body.isNotEmpty) ...[
           const SizedBox(height: 4),
-          Text(promo.body,
-              style: AppFonts.poppins(
-                  color: Colors.white.withValues(alpha: 0.9),
-                  fontSize: 12.5,
-                  height: 1.5,
-                  shadows: onImage
-                      ? const [Shadow(blurRadius: 6, color: Colors.black87)]
-                      : null),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis),
+          Text(
+            promo.body,
+            style: AppFonts.poppins(
+              color: Colors.white.withValues(alpha: 0.9),
+              fontSize: 12.5,
+              height: 1.5,
+              shadows: onImage
+                  ? const [Shadow(blurRadius: 6, color: Colors.black87)]
+                  : null,
+            ),
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+          ),
         ],
       ],
     );
@@ -4537,35 +5029,59 @@ class _TopAutoSlider169State extends State<_TopAutoSlider169> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 _glass(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    const Icon(Icons.crop_landscape_rounded,
-                        color: Colors.cyanAccent, size: 16),
-                    const SizedBox(width: 8),
-                    Text('مختارات 16:9',
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 7,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.crop_landscape_rounded,
+                        color: Colors.cyanAccent,
+                        size: 16,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'مختارات 16:9',
                         style: AppFonts.poppins(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            color: Colors.white)),
-                  ]),
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
                 GestureDetector(
-                  onTap: () => Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const Screen169())),
+                  onTap: () => Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const Screen169()),
+                  ),
                   child: _glass(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text('الكل',
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 7,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'الكل',
                           style: AppFonts.poppins(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13)),
-                      const SizedBox(width: 3),
-                      const Icon(Icons.arrow_back_ios_rounded,
-                          color: Colors.white, size: 10),
-                    ]),
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                          ),
+                        ),
+                        const SizedBox(width: 3),
+                        const Icon(
+                          Icons.arrow_back_ios_rounded,
+                          color: Colors.white,
+                          size: 10,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -4647,63 +5163,62 @@ class NewScreen extends StatelessWidget {
   const NewScreen({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.transparent,
+    appBar: AppBar(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          title: Text('New',
-              style: AppFonts.poppins(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 24,
-                  color: Colors.white))),
-      body: const _WallpaperGridLoader(categoryName: 'New'));
-}
-
-class BestScreen extends StatelessWidget {
-  const BestScreen({super.key});
-  @override
-  Widget build(BuildContext context) => Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          title: Text('Best',
-              style: AppFonts.poppins(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 24,
-                  color: Colors.white))),
-      body: const _WallpaperGridLoader(categoryName: 'Best'));
+      elevation: 0,
+      title: Text(
+        'New',
+        style: AppFonts.poppins(
+          fontWeight: FontWeight.bold,
+          fontSize: 24,
+          color: Colors.white,
+        ),
+      ),
+    ),
+    body: const _WallpaperGridLoader(categoryName: 'New'),
+  );
 }
 
 class Screen169 extends StatelessWidget {
   const Screen169({super.key});
   @override
   Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.transparent,
+    appBar: AppBar(
       backgroundColor: Colors.transparent,
-      appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          title: Row(children: [
-            Text('16:9 ',
-                style: AppFonts.poppins(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 24,
-                    color: Colors.white)),
-            Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                    color: Colors.cyan.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(8),
-                    border:
-                        Border.all(color: Colors.cyan.withValues(alpha: 0.5))),
-                child: Text('Landscape',
-                    style: AppFonts.poppins(
-                        fontSize: 11,
-                        color: Colors.cyan,
-                        fontWeight: FontWeight.w600)))
-          ])),
-      body:
-          const _WallpaperGridLoader(categoryName: '16:9', isLandscape: true));
+      elevation: 0,
+      title: Row(
+        children: [
+          Text(
+            '16:9 ',
+            style: AppFonts.poppins(
+              fontWeight: FontWeight.bold,
+              fontSize: 24,
+              color: Colors.white,
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.cyan.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.cyan.withValues(alpha: 0.5)),
+            ),
+            child: Text(
+              'Landscape',
+              style: AppFonts.poppins(
+                fontSize: 11,
+                color: Colors.cyan,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+    body: const _WallpaperGridLoader(categoryName: '16:9', isLandscape: true),
+  );
 }
 
 // =============================================================================
@@ -4744,7 +5259,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     final list = source.where((w) {
       final okCategory =
           _categoryFilter == null || w.category == _categoryFilter;
-      final okQuery = q.isEmpty ||
+      final okQuery =
+          q.isEmpty ||
           w.title.toLowerCase().contains(q) ||
           w.category.toLowerCase().contains(q);
       return okCategory && okQuery;
@@ -4755,7 +5271,8 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         break; // الترتيب المخزّن أصلاً = الأحدث أولاً
       case FavSort.title:
         list.sort(
-            (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+          (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+        );
         break;
       case FavSort.category:
         list.sort((a, b) {
@@ -4837,20 +5354,29 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       builder: (_) => AlertDialog(
         backgroundColor: const Color(0xFF1A2533),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('مسح المفضلة كاملة',
-            style: AppFonts.poppins(
-                color: Colors.white, fontWeight: FontWeight.bold)),
-        content: Text('سيتم حذف ${provider.count} صورة. يمكنك التراجع فوراً.',
-            style: AppFonts.poppins(color: Colors.grey[400])),
+        title: Text(
+          'مسح المفضلة كاملة',
+          style: AppFonts.poppins(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        content: Text(
+          'سيتم حذف ${provider.count} صورة. يمكنك التراجع فوراً.',
+          style: AppFonts.poppins(color: Colors.grey[400]),
+        ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: Text('إلغاء',
-                  style: AppFonts.poppins(color: Colors.grey[500]))),
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(
+              'إلغاء',
+              style: AppFonts.poppins(color: Colors.grey[500]),
+            ),
+          ),
           TextButton(
-              onPressed: () => Navigator.pop(context, true),
-              child:
-                  Text('مسح الكل', style: AppFonts.poppins(color: Colors.red))),
+            onPressed: () => Navigator.pop(context, true),
+            child: Text('مسح الكل', style: AppFonts.poppins(color: Colors.red)),
+          ),
         ],
       ),
     );
@@ -4861,18 +5387,25 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     _exitSelecting();
     ScaffoldMessenger.of(context)
       ..clearSnackBars()
-      ..showSnackBar(SnackBar(
-        content:
-            Text('حُذفت ${removed.length} صورة', style: AppFonts.poppins()),
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xFF1A2533),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        duration: const Duration(seconds: 5),
-        action: SnackBarAction(
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            'حُذفت ${removed.length} صورة',
+            style: AppFonts.poppins(),
+          ),
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF1A2533),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
             label: 'تراجع',
             textColor: Colors.amber,
-            onPressed: () => provider.restore(removed)),
-      ));
+            onPressed: () => provider.restore(removed),
+          ),
+        ),
+      );
   }
 
   void _shareSelected(List<WallpaperModel> visible) {
@@ -4884,24 +5417,26 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
 
   void _openPreview(List<WallpaperModel> list, int index) {
     final wallpaper = list[index];
-    AdMobManager().trackWallpaperView(onAdComplete: () {
-      if (!mounted) return;
-      Navigator.push(
-        context,
-        PageRouteBuilder(
-          transitionDuration: const Duration(milliseconds: 260),
-          pageBuilder: (_, anim, __) => FadeTransition(
-            opacity: anim,
-            child: PreviewScreen(
-              wallpaper: wallpaper,
-              heroTag: 'fav_${wallpaper.id}',
-              wallpapers: list,
-              initialIndex: index,
+    AdMobManager().trackWallpaperView(
+      onAdComplete: () {
+        if (!mounted) return;
+        Navigator.push(
+          context,
+          PageRouteBuilder(
+            transitionDuration: const Duration(milliseconds: 260),
+            pageBuilder: (_, anim, __) => FadeTransition(
+              opacity: anim,
+              child: PreviewScreen(
+                wallpaper: wallpaper,
+                heroTag: 'fav_${wallpaper.id}',
+                wallpapers: list,
+                initialIndex: index,
+              ),
             ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
   }
 
   // ── البناء ──
@@ -4927,14 +5462,19 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                   if (categories.isNotEmpty)
                     SliverToBoxAdapter(child: _categoryChips(categories)),
                   SliverToBoxAdapter(
-                      child: _statsRow(all.length, visible.length)),
+                    child: _statsRow(all.length, visible.length),
+                  ),
                 ],
                 if (all.isEmpty)
                   SliverFillRemaining(
-                      hasScrollBody: false, child: _emptyState())
+                    hasScrollBody: false,
+                    child: _emptyState(),
+                  )
                 else if (visible.isEmpty)
                   SliverFillRemaining(
-                      hasScrollBody: false, child: _noResultsState())
+                    hasScrollBody: false,
+                    child: _noResultsState(),
+                  )
                 else if (_gridView)
                   _grid(visible)
                 else
@@ -4955,13 +5495,17 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         backgroundColor: const Color(0xFF0F2027),
         elevation: 0,
         leading: IconButton(
-            icon: const Icon(Icons.close, color: Colors.white),
-            onPressed: _exitSelecting),
-        title: Text('${_selected.length} محددة',
-            style: AppFonts.poppins(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 18)),
+          icon: const Icon(Icons.close, color: Colors.white),
+          onPressed: _exitSelecting,
+        ),
+        title: Text(
+          '${_selected.length} محددة',
+          style: AppFonts.poppins(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+          ),
+        ),
         actions: [
           IconButton(
             tooltip: 'تحديد الكل',
@@ -4992,42 +5536,56 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       backgroundColor: Colors.transparent,
       elevation: 0,
       leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios_new,
-              color: Colors.white, size: 20),
-          onPressed: () => Navigator.pop(context)),
-      title: Row(children: [
-        Text('المفضلة',
+        icon: const Icon(
+          Icons.arrow_back_ios_new,
+          color: Colors.white,
+          size: 20,
+        ),
+        onPressed: () => Navigator.pop(context),
+      ),
+      title: Row(
+        children: [
+          Text(
+            'المفضلة',
             style: AppFonts.poppins(
-                fontWeight: FontWeight.bold,
-                fontSize: 22,
-                color: Colors.white)),
-        if (provider.count > 0) ...[
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
+              fontWeight: FontWeight.bold,
+              fontSize: 22,
+              color: Colors.white,
+            ),
+          ),
+          if (provider.count > 0) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(
                 color: Colors.red.withValues(alpha: 0.18),
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.red.withValues(alpha: 0.35))),
-            child: Text('${provider.count}',
+                border: Border.all(color: Colors.red.withValues(alpha: 0.35)),
+              ),
+              child: Text(
+                '${provider.count}',
                 style: AppFonts.poppins(
-                    color: Colors.redAccent,
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold)),
-          ),
+                  color: Colors.redAccent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
         ],
-      ]),
+      ),
       actions: provider.count == 0
           ? null
           : [
               IconButton(
                 tooltip: _gridView ? 'عرض قائمة' : 'عرض شبكي',
                 icon: Icon(
-                    _gridView
-                        ? Icons.view_agenda_outlined
-                        : Icons.grid_view_rounded,
-                    color: Colors.white,
-                    size: 22),
+                  _gridView
+                      ? Icons.view_agenda_outlined
+                      : Icons.grid_view_rounded,
+                  color: Colors.white,
+                  size: 22,
+                ),
                 onPressed: () => setState(() => _gridView = !_gridView),
               ),
               PopupMenuButton<FavSort>(
@@ -5039,13 +5597,18 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                   _sortItem(FavSort.recent, 'الأحدث إضافة', Icons.schedule),
                   _sortItem(FavSort.title, 'الاسم (أ–ي)', Icons.sort_by_alpha),
                   _sortItem(
-                      FavSort.category, 'التصنيف', Icons.category_outlined),
+                    FavSort.category,
+                    'التصنيف',
+                    Icons.category_outlined,
+                  ),
                 ],
               ),
               IconButton(
                 tooltip: 'مسح الكل',
-                icon: const Icon(Icons.delete_sweep_outlined,
-                    color: Colors.redAccent),
+                icon: const Icon(
+                  Icons.delete_sweep_outlined,
+                  color: Colors.redAccent,
+                ),
                 onPressed: _confirmClearAll,
               ),
             ],
@@ -5056,16 +5619,24 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     final selected = _sort == value;
     return PopupMenuItem<FavSort>(
       value: value,
-      child: Row(children: [
-        Icon(icon,
-            size: 18, color: selected ? Colors.blueAccent : Colors.grey[500]),
-        const SizedBox(width: 10),
-        Text(label,
+      child: Row(
+        children: [
+          Icon(
+            icon,
+            size: 18,
+            color: selected ? Colors.blueAccent : Colors.grey[500],
+          ),
+          const SizedBox(width: 10),
+          Text(
+            label,
             style: AppFonts.poppins(
-                color: selected ? Colors.blueAccent : Colors.white,
-                fontSize: 13,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.normal)),
-      ]),
+              color: selected ? Colors.blueAccent : Colors.white,
+              fontSize: 13,
+              fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -5074,9 +5645,10 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
       child: Container(
         decoration: BoxDecoration(
-            color: _panel,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _panelBorder)),
+          color: _panel,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: _panelBorder),
+        ),
         child: TextField(
           controller: _searchCtrl,
           onChanged: (v) => setState(() => _query = v),
@@ -5085,8 +5657,10 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           textInputAction: TextInputAction.search,
           decoration: InputDecoration(
             border: InputBorder.none,
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 14,
+            ),
             hintText: 'ابحث داخل المفضلة',
             hintStyle: AppFonts.poppins(color: Colors.grey[600], fontSize: 13),
             prefixIcon: Icon(Icons.search, color: Colors.grey[500], size: 20),
@@ -5115,12 +5689,18 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (context, index) {
           if (index == 0) {
-            return _chip('الكل', _categoryFilter == null,
-                () => setState(() => _categoryFilter = null));
+            return _chip(
+              'الكل',
+              _categoryFilter == null,
+              () => setState(() => _categoryFilter = null),
+            );
           }
           final cat = categories[index - 1];
-          return _chip(cat, _categoryFilter == cat,
-              () => setState(() => _categoryFilter = cat));
+          return _chip(
+            cat,
+            _categoryFilter == cat,
+            () => setState(() => _categoryFilter = cat),
+          );
         },
       ),
     );
@@ -5136,15 +5716,19 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
           color: selected ? Colors.blueAccent.withValues(alpha: 0.22) : _panel,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-              color: selected
-                  ? Colors.blueAccent.withValues(alpha: 0.6)
-                  : _panelBorder),
+            color: selected
+                ? Colors.blueAccent.withValues(alpha: 0.6)
+                : _panelBorder,
+          ),
         ),
-        child: Text(label,
-            style: AppFonts.poppins(
-                color: selected ? Colors.blueAccent : Colors.grey[400],
-                fontSize: 12.5,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.normal)),
+        child: Text(
+          label,
+          style: AppFonts.poppins(
+            color: selected ? Colors.blueAccent : Colors.grey[400],
+            fontSize: 12.5,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.normal,
+          ),
+        ),
       ),
     );
   }
@@ -5153,15 +5737,21 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     final filtered = shown != total;
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 12, 18, 4),
-      child: Row(children: [
-        Text(filtered ? '$shown من $total صورة' : '$total صورة',
-            style: AppFonts.poppins(color: Colors.grey[500], fontSize: 12)),
-        const Spacer(),
-        Icon(Icons.sort_rounded, size: 13, color: Colors.grey[600]),
-        const SizedBox(width: 4),
-        Text(_sortLabel,
-            style: AppFonts.poppins(color: Colors.grey[500], fontSize: 12)),
-      ]),
+      child: Row(
+        children: [
+          Text(
+            filtered ? '$shown من $total صورة' : '$total صورة',
+            style: AppFonts.poppins(color: Colors.grey[500], fontSize: 12),
+          ),
+          const Spacer(),
+          Icon(Icons.sort_rounded, size: 13, color: Colors.grey[600]),
+          const SizedBox(width: 4),
+          Text(
+            _sortLabel,
+            style: AppFonts.poppins(color: Colors.grey[500], fontSize: 12),
+          ),
+        ],
+      ),
     );
   }
 
@@ -5170,10 +5760,11 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
       sliver: SliverGrid(
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            childAspectRatio: 0.66,
-            crossAxisSpacing: 12,
-            mainAxisSpacing: 12),
+          crossAxisCount: 2,
+          childAspectRatio: 0.66,
+          crossAxisSpacing: 12,
+          mainAxisSpacing: 12,
+        ),
         delegate: SliverChildBuilderDelegate(
           (context, index) {
             final wallpaper = visible[index];
@@ -5233,44 +5824,64 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Container(
-            width: 96,
-            height: 96,
-            decoration: BoxDecoration(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 96,
+              height: 96,
+              decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: Colors.red.withValues(alpha: 0.08),
-                border: Border.all(color: Colors.red.withValues(alpha: 0.25))),
-            child: const Icon(Icons.favorite_border,
-                size: 44, color: Colors.redAccent),
-          ),
-          const SizedBox(height: 22),
-          Text('المفضلة فارغة',
+                border: Border.all(color: Colors.red.withValues(alpha: 0.25)),
+              ),
+              child: const Icon(
+                Icons.favorite_border,
+                size: 44,
+                color: Colors.redAccent,
+              ),
+            ),
+            const SizedBox(height: 22),
+            Text(
+              'المفضلة فارغة',
               style: AppFonts.poppins(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600)),
-          const SizedBox(height: 8),
-          Text('اضغط ♥ على أي خلفية لتحفظها هنا وتصل إليها بسرعة',
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'اضغط ♥ على أي خلفية لتحفظها هنا وتصل إليها بسرعة',
               textAlign: TextAlign.center,
-              style: AppFonts.poppins(color: Colors.grey[500], fontSize: 13)),
-          const SizedBox(height: 22),
-          ElevatedButton.icon(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.photo_library_outlined, size: 18),
-            label: Text('تصفّح الخلفيات',
+              style: AppFonts.poppins(color: Colors.grey[500], fontSize: 13),
+            ),
+            const SizedBox(height: 22),
+            ElevatedButton.icon(
+              onPressed: () => Navigator.pop(context),
+              icon: const Icon(Icons.photo_library_outlined, size: 18),
+              label: Text(
+                'تصفّح الخلفيات',
                 style: AppFonts.poppins(
-                    fontSize: 13, fontWeight: FontWeight.w600)),
-            style: ElevatedButton.styleFrom(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              style: ElevatedButton.styleFrom(
                 backgroundColor: Colors.blueAccent,
                 foregroundColor: Colors.white,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 12,
+                ),
                 shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14)),
-                elevation: 0),
-          ),
-        ]),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                elevation: 0,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -5279,24 +5890,31 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(Icons.search_off, size: 56, color: Colors.grey[700]),
-          const SizedBox(height: 16),
-          Text('لا نتائج مطابقة',
-              style: AppFonts.poppins(color: Colors.grey[400], fontSize: 15)),
-          const SizedBox(height: 14),
-          TextButton(
-            onPressed: () {
-              _searchCtrl.clear();
-              setState(() {
-                _query = '';
-                _categoryFilter = null;
-              });
-            },
-            child: Text('إزالة الفلاتر',
-                style: AppFonts.poppins(color: Colors.blueAccent)),
-          ),
-        ]),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.search_off, size: 56, color: Colors.grey[700]),
+            const SizedBox(height: 16),
+            Text(
+              'لا نتائج مطابقة',
+              style: AppFonts.poppins(color: Colors.grey[400], fontSize: 15),
+            ),
+            const SizedBox(height: 14),
+            TextButton(
+              onPressed: () {
+                _searchCtrl.clear();
+                setState(() {
+                  _query = '';
+                  _categoryFilter = null;
+                });
+              },
+              child: Text(
+                'إزالة الفلاتر',
+                style: AppFonts.poppins(color: Colors.blueAccent),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -5333,77 +5951,94 @@ class _FavGridCard extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-              color: selected ? Colors.blueAccent : Colors.transparent,
-              width: 2.5),
+            color: selected ? Colors.blueAccent : Colors.transparent,
+            width: 2.5,
+          ),
           boxShadow: [
             BoxShadow(
-                color: Colors.black.withValues(alpha: 0.3),
-                blurRadius: 8,
-                offset: const Offset(0, 4))
+              color: Colors.black.withValues(alpha: 0.3),
+              blurRadius: 8,
+              offset: const Offset(0, 4),
+            ),
           ],
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(14),
-          child: Stack(fit: StackFit.expand, children: [
-            Hero(
-              tag: 'fav_${wallpaper.id}',
-              child: NetImage(
-                url: wallpaper.thumbnailUrl,
-                fallbackUrl: wallpaper.displayFallbackUrl,
-                memWidth: 400,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              Hero(
+                tag: 'fav_${wallpaper.id}',
+                child: NetImage(
+                  url: wallpaper.thumbnailUrl,
+                  fallbackUrl: wallpaper.displayFallbackUrl,
+                  memWidth: 400,
+                ),
               ),
-            ),
-            const _BottomScrim(),
-            Positioned(
-              bottom: 10,
-              right: 8,
-              left: 8,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _WallpaperCardCaption(wallpaper: wallpaper),
-                  Text(wallpaper.category,
-                      style: AppFonts.poppins(
-                          color: Colors.white60, fontSize: 9.5)),
-                ],
-              ),
-            ),
-            if (selecting)
+              const _BottomScrim(),
               Positioned(
-                top: 8,
+                bottom: 10,
+                right: 8,
                 left: 8,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 160),
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _WallpaperCardCaption(wallpaper: wallpaper),
+                    Text(
+                      wallpaper.category,
+                      style: AppFonts.poppins(
+                        color: Colors.white60,
+                        fontSize: 9.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (selecting)
+                Positioned(
+                  top: 8,
+                  left: 8,
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 160),
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: selected
                           ? Colors.blueAccent
                           : Colors.black.withValues(alpha: 0.45),
-                      border: Border.all(color: Colors.white70, width: 1.5)),
-                  child: Icon(selected ? Icons.check : Icons.circle_outlined,
-                      size: 14, color: Colors.white),
-                ),
-              )
-            else
-              Positioned(
-                top: 6,
-                left: 6,
-                child: GestureDetector(
-                  onTap: onRemove,
-                  behavior: HitTestBehavior.opaque,
-                  child: Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(
+                      border: Border.all(color: Colors.white70, width: 1.5),
+                    ),
+                    child: Icon(
+                      selected ? Icons.check : Icons.circle_outlined,
+                      size: 14,
+                      color: Colors.white,
+                    ),
+                  ),
+                )
+              else
+                Positioned(
+                  top: 6,
+                  left: 6,
+                  child: GestureDetector(
+                    onTap: onRemove,
+                    behavior: HitTestBehavior.opaque,
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.black.withValues(alpha: 0.42)),
-                    child: const Icon(Icons.favorite,
-                        color: Colors.redAccent, size: 15),
+                        color: Colors.black.withValues(alpha: 0.42),
+                      ),
+                      child: const Icon(
+                        Icons.favorite,
+                        color: Colors.redAccent,
+                        size: 15,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-          ]),
+            ],
+          ),
         ),
       ),
     );
@@ -5441,66 +6076,91 @@ class _FavListRow extends StatelessWidget {
               : const Color(0xFF16202C),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-              color: selected
-                  ? Colors.blueAccent.withValues(alpha: 0.6)
-                  : const Color(0x1FFFFFFF)),
+            color: selected
+                ? Colors.blueAccent.withValues(alpha: 0.6)
+                : const Color(0x1FFFFFFF),
+          ),
         ),
-        child: Row(children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: SizedBox(
-              width: 78,
-              height: 78,
-              child: NetImage(
-                url: wallpaper.thumbnailUrl,
-                fallbackUrl: wallpaper.displayFallbackUrl,
-                memWidth: 220,
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 78,
+                height: 78,
+                child: NetImage(
+                  url: wallpaper.thumbnailUrl,
+                  fallbackUrl: wallpaper.displayFallbackUrl,
+                  memWidth: 220,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(wallpaper.title,
-                      style: AppFonts.poppins(
-                          color: Colors.white,
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis),
-                  const SizedBox(height: 5),
-                  Row(children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 2),
-                      decoration: BoxDecoration(
-                          color: Colors.blueAccent.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(8)),
-                      child: Text(wallpaper.category,
-                          style: AppFonts.poppins(
-                              color: Colors.blueAccent, fontSize: 10)),
+                  Text(
+                    wallpaper.title,
+                    style: AppFonts.poppins(
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
                     ),
-                    const SizedBox(width: 8),
-                    Text(wallpaper.isLandscape ? '16:9' : '9:16',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 5),
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.blueAccent.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          wallpaper.category,
+                          style: AppFonts.poppins(
+                            color: Colors.blueAccent,
+                            fontSize: 10,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        wallpaper.isLandscape ? '16:9' : '9:16',
                         style: AppFonts.poppins(
-                            color: Colors.grey[500], fontSize: 10)),
-                  ]),
-                ]),
-          ),
-          if (selecting)
-            Icon(selected ? Icons.check_circle : Icons.radio_button_unchecked,
-                color: selected ? Colors.blueAccent : Colors.grey[600],
-                size: 22)
-          else
-            IconButton(
-              icon:
-                  const Icon(Icons.favorite, color: Colors.redAccent, size: 20),
-              onPressed: onRemove,
+                          color: Colors.grey[500],
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
             ),
-        ]),
+            if (selecting)
+              Icon(
+                selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                color: selected ? Colors.blueAccent : Colors.grey[600],
+                size: 22,
+              )
+            else
+              IconButton(
+                icon: const Icon(
+                  Icons.favorite,
+                  color: Colors.redAccent,
+                  size: 20,
+                ),
+                onPressed: onRemove,
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -5513,88 +6173,123 @@ class CatalogScreen extends StatelessWidget {
   const CatalogScreen({super.key});
   @override
   Widget build(BuildContext context) {
-    return CustomScrollView(slivers: [
-      SliverAppBar(
+    return CustomScrollView(
+      slivers: [
+        SliverAppBar(
           floating: true,
           backgroundColor: Colors.transparent,
-          title: Text('Catalog',
-              style: AppFonts.poppins(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 24,
-                  color: Colors.white))),
-      const SliverToBoxAdapter(
+          title: Text(
+            'Catalog',
+            style: AppFonts.poppins(
+              fontWeight: FontWeight.bold,
+              fontSize: 24,
+              color: Colors.white,
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(
           child: Padding(
-              padding: EdgeInsets.symmetric(vertical: 8),
-              child: Center(child: SmartBannerAdWidget()))),
-      SliverPadding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
-        sliver: SliverGrid(
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            padding: EdgeInsets.symmetric(vertical: 8),
+            child: Center(child: SmartBannerAdWidget()),
+          ),
+        ),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+          sliver: SliverGrid(
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
               childAspectRatio: 0.78,
               crossAxisSpacing: 14,
-              mainAxisSpacing: 14),
-          delegate: SliverChildBuilderDelegate((context, index) {
-            final cat = MockData.categories[index];
-            return GestureDetector(
-              onTap: () => Navigator.push(
+              mainAxisSpacing: 14,
+            ),
+            delegate: SliverChildBuilderDelegate((context, index) {
+              final cat = MockData.categories[index];
+              return GestureDetector(
+                onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                      builder: (_) =>
-                          CategoryWallpapersScreen(categoryName: cat.name))),
-              child: FutureBuilder<List<WallpaperModel>>(
-                future: GitHubService.futureOf(cat.name),
-                builder: (context, snapshot) {
-                  final firstUrl = snapshot.hasData && snapshot.data!.isNotEmpty
-                      ? snapshot.data![0].thumbnailUrl
-                      : null;
-                  return ClipRRect(
-                    borderRadius: BorderRadius.circular(18),
-                    child: Stack(fit: StackFit.expand, children: [
-                      firstUrl != null
-                          ? NetImage(
-                              url: firstUrl,
-                              fallbackUrl: snapshot.data![0].displayFallbackUrl,
-                              memWidth: 400)
-                          : Container(
-                              color: Colors.grey[850],
-                              child: Icon(cat.icon,
-                                  color: Colors.grey[600], size: 40)),
-                      const _BottomScrim(),
-                      Positioned(
-                          bottom: 14,
-                          left: 12,
-                          right: 12,
-                          child: Column(
+                    builder: (_) =>
+                        CategoryWallpapersScreen(categoryName: cat.name),
+                  ),
+                ),
+                child: FutureBuilder<List<WallpaperModel>>(
+                  future: GitHubService.futureOf(cat.name),
+                  builder: (context, snapshot) {
+                    final firstUrl =
+                        snapshot.hasData && snapshot.data!.isNotEmpty
+                        ? snapshot.data![0].thumbnailUrl
+                        : null;
+                    return ClipRRect(
+                      borderRadius: BorderRadius.circular(18),
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          firstUrl != null
+                              ? NetImage(
+                                  url: firstUrl,
+                                  fallbackUrl:
+                                      snapshot.data![0].displayFallbackUrl,
+                                  memWidth: 400,
+                                )
+                              : Container(
+                                  color: Colors.grey[850],
+                                  child: Icon(
+                                    cat.icon,
+                                    color: Colors.grey[600],
+                                    size: 40,
+                                  ),
+                                ),
+                          const _BottomScrim(),
+                          Positioned(
+                            bottom: 14,
+                            left: 12,
+                            right: 12,
+                            child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(children: [
-                                  Icon(cat.icon,
-                                      color: cat.accentColor, size: 16),
-                                  const SizedBox(width: 6),
-                                  Expanded(
-                                      child: Text(cat.name,
-                                          style: AppFonts.poppins(
-                                              color: Colors.white,
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 14),
-                                          overflow: TextOverflow.ellipsis))
-                                ]),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      cat.icon,
+                                      color: cat.accentColor,
+                                      size: 16,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Expanded(
+                                      child: Text(
+                                        cat.name,
+                                        style: AppFonts.poppins(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 14,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                                 if (snapshot.hasData)
-                                  Text('${snapshot.data!.length} صورة',
-                                      style: AppFonts.poppins(
-                                          color: Colors.grey[400],
-                                          fontSize: 11))
-                              ])),
-                    ]),
-                  );
-                },
-              ),
-            );
-          }, childCount: MockData.categories.length),
+                                  Text(
+                                    '${snapshot.data!.length} صورة',
+                                    style: AppFonts.poppins(
+                                      color: Colors.grey[400],
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              );
+            }, childCount: MockData.categories.length),
+          ),
         ),
-      ),
-    ]);
+      ],
+    );
   }
 }
 
@@ -5629,9 +6324,7 @@ class _SecretAdminGateState extends State<_SecretAdminGate> {
     // نلتقط الـ navigator قبل الإغلاق لأن context النافذة يصبح غير صالح بعده
     final navigator = Navigator.of(context);
     navigator.pop(); // إغلاق نافذة «عن التطبيق»
-    navigator.push(
-      MaterialPageRoute(builder: (_) => const AdminPanelScreen()),
-    );
+    navigator.push(MaterialPageRoute(builder: (_) => const AdminPanelScreen()));
   }
 
   @override
@@ -5655,129 +6348,190 @@ class SettingsScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: const Color(0xFF0F1620),
       appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          leading: IconButton(
-              icon: const Icon(Icons.arrow_back_ios_new,
-                  color: Colors.white, size: 20),
-              onPressed: () => Navigator.pop(context)),
-          title: Text('الإعدادات',
-              style: AppFonts.poppins(
-                  fontWeight: FontWeight.bold, color: Colors.white))),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        const Center(child: ResponsiveBannerAdWidget()),
-        const SizedBox(height: 16),
-        Container(
-          padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(
+            Icons.arrow_back_ios_new,
+            color: Colors.white,
+            size: 20,
+          ),
+          onPressed: () => Navigator.pop(context),
+        ),
+        title: Text(
+          'الإعدادات',
+          style: AppFonts.poppins(
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Center(child: ResponsiveBannerAdWidget()),
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
               color: Colors.amber.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.amber.withValues(alpha: 0.3))),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                      color: Colors.amber.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(10)),
-                  child: const Icon(Icons.monetization_on,
-                      color: Colors.amber, size: 20)),
-              const SizedBox(width: 12),
-              Expanded(
-                  child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                    Text('اربح العملات',
-                        style: AppFonts.poppins(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                            fontSize: 14)),
-                    Text('شاهد إعلاناً لكسب 5 عملات 🪙',
-                        style: AppFonts.poppins(
-                            color: Colors.grey[400], fontSize: 12))
-                  ])),
-            ]),
-            const SizedBox(height: 12),
-            Consumer<CoinsProvider>(
-              builder: (context, coins, _) => Row(children: [
-                Text('رصيدك الحالي: ',
-                    style: AppFonts.poppins(
-                        color: Colors.grey[300], fontSize: 13)),
-                Text('${coins.coins} 🪙',
-                    style: AppFonts.poppins(
+              border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(
+                        Icons.monetization_on,
                         color: Colors.amber,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold))
-              ]),
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'اربح العملات',
+                            style: AppFonts.poppins(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                            ),
+                          ),
+                          Text(
+                            'شاهد إعلاناً لكسب 5 عملات 🪙',
+                            style: AppFonts.poppins(
+                              color: Colors.grey[400],
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Consumer<CoinsProvider>(
+                  builder: (context, coins, _) => Row(
+                    children: [
+                      Text(
+                        'رصيدك الحالي: ',
+                        style: AppFonts.poppins(
+                          color: Colors.grey[300],
+                          fontSize: 13,
+                        ),
+                      ),
+                      Text(
+                        '${coins.coins} 🪙',
+                        style: AppFonts.poppins(
+                          color: Colors.amber,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: () => watchAdForCoins(context),
+                    icon: const Icon(Icons.play_circle_outline, size: 18),
+                    label: Text(
+                      'شاهد إعلاناً (+5 🪙)',
+                      style: AppFonts.poppins(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.amber[700],
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                    ),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton.icon(
-                onPressed: () => watchAdForCoins(context),
-                icon: const Icon(Icons.play_circle_outline, size: 18),
-                label: Text('شاهد إعلاناً (+5 🪙)',
-                    style: AppFonts.poppins(
-                        fontSize: 13, fontWeight: FontWeight.w600)),
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.amber[700],
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                    padding: const EdgeInsets.symmetric(vertical: 12)),
-              ),
-            ),
-          ]),
-        ),
-        const SizedBox(height: 12),
-        _SettingsTile(
+          ),
+          const SizedBox(height: 12),
+          _SettingsTile(
             icon: Icons.delete_sweep,
             iconColor: Colors.orange,
             title: 'مسح الكاش',
             subtitle: 'تحرير الذاكرة وإعادة تحميل الصور',
             onTap: () {
               GitHubService.clearCache();
-              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
                   content: Text('تم مسح الكاش ✅', style: AppFonts.poppins()),
                   behavior: SnackBarBehavior.floating,
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                  backgroundColor: Colors.green[700]));
-            }),
-        const SizedBox(height: 12),
-        _SettingsTile(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  backgroundColor: Colors.green[700],
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: 12),
+          _SettingsTile(
             icon: Icons.favorite,
             iconColor: Colors.red,
             title: 'المفضلة',
             subtitle: '$favCount صورة محفوظة',
             trailing: favCount > 0
                 ? Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
                     decoration: BoxDecoration(
-                        color: Colors.red,
-                        borderRadius: BorderRadius.circular(12)),
-                    child: Text('$favCount',
-                        style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold)))
+                      color: Colors.red,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '$favCount',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  )
                 : null,
-            onTap: () => Navigator.push(context,
-                MaterialPageRoute(builder: (_) => const FavoritesScreen()))),
-        const SizedBox(height: 12),
-        _SettingsTile(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const FavoritesScreen()),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _SettingsTile(
             icon: Icons.privacy_tip_outlined,
             iconColor: Colors.blueAccent,
             title: 'سياسة الخصوصية',
             subtitle: 'اقرأ سياسة الخصوصية الخاصة بالتطبيق',
             onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const PrivacyPolicyScreen()))),
-        const SizedBox(height: 12),
-        _SettingsTile(
+              context,
+              MaterialPageRoute(builder: (_) => const PrivacyPolicyScreen()),
+            ),
+          ),
+          const SizedBox(height: 12),
+          _SettingsTile(
             icon: Icons.info_outline,
             iconColor: Colors.cyan,
             title: 'عن التطبيق',
@@ -5788,55 +6542,90 @@ class SettingsScreen extends StatelessWidget {
                 builder: (_) => AlertDialog(
                   backgroundColor: const Color(0xFF1A2533),
                   shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20)),
-                  title: Text('4K خلفيات',
-                      style: AppFonts.poppins(
-                          color: Colors.white, fontWeight: FontWeight.bold),
-                      textAlign: TextAlign.center),
-                  content: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Container(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  title: Text(
+                    '4K خلفيات',
+                    style: AppFonts.poppins(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  content: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
                         width: 80,
                         height: 80,
                         decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(20),
-                            boxShadow: [
-                              BoxShadow(
-                                  color: Colors.blue.withValues(alpha: 0.4),
-                                  blurRadius: 20)
-                            ]),
+                          borderRadius: BorderRadius.circular(20),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.blue.withValues(alpha: 0.4),
+                              blurRadius: 20,
+                            ),
+                          ],
+                        ),
                         child: ClipRRect(
-                            borderRadius: BorderRadius.circular(20),
-                            child: Image.asset('assets/icon.png',
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Container(
-                                    color: Colors.blueAccent,
-                                    child: const Icon(Icons.wallpaper,
-                                        color: Colors.white, size: 40))))),
-                    const SizedBox(height: 16),
-                    _SecretAdminGate(
-                      child: Text('الإصدار 1.0.1',
+                          borderRadius: BorderRadius.circular(20),
+                          child: Image.asset(
+                            'assets/icon.png',
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, __, ___) => Container(
+                              color: Colors.blueAccent,
+                              child: const Icon(
+                                Icons.wallpaper,
+                                color: Colors.white,
+                                size: 40,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      _SecretAdminGate(
+                        child: Text(
+                          'الإصدار 1.0.1',
                           style: AppFonts.poppins(
-                              color: Colors.grey[400], fontSize: 13)),
-                    ),
-                    const SizedBox(height: 4),
-                    Text('تطبيق خلفيات عالي الجودة',
+                            color: Colors.grey[400],
+                            fontSize: 13,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'تطبيق خلفيات عالي الجودة',
                         style: AppFonts.poppins(
-                            color: Colors.white70, fontSize: 13)),
-                    const SizedBox(height: 4),
-                    Text('Developed by KASEM',
+                          color: Colors.white70,
+                          fontSize: 13,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        'Developed by KASEM',
                         style: AppFonts.poppins(
-                            color: Colors.grey[500], fontSize: 12))
-                  ]),
+                          color: Colors.grey[500],
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
                   actions: [
                     TextButton(
-                        onPressed: () => Navigator.pop(context),
-                        child: Text('إغلاق',
-                            style: AppFonts.poppins(color: Colors.blueAccent)))
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(
+                        'إغلاق',
+                        style: AppFonts.poppins(color: Colors.blueAccent),
+                      ),
+                    ),
                   ],
                 ),
               );
-            }),
-      ]),
+            },
+          ),
+        ],
+      ),
     );
   }
 }
@@ -5849,13 +6638,14 @@ class _SettingsTile extends StatelessWidget {
   final String subtitle;
   final VoidCallback onTap;
   final Widget? trailing;
-  const _SettingsTile(
-      {required this.icon,
-      required this.iconColor,
-      required this.title,
-      required this.subtitle,
-      required this.onTap,
-      this.trailing});
+  const _SettingsTile({
+    required this.icon,
+    required this.iconColor,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.trailing,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -5863,30 +6653,43 @@ class _SettingsTile extends StatelessWidget {
       onTap: onTap,
       child: SolidPanel(
         padding: const EdgeInsets.all(16),
-        child: Row(children: [
-          Container(
+        child: Row(
+          children: [
+            Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                  color: iconColor.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(12)),
-              child: Icon(icon, color: iconColor, size: 22)),
-          const SizedBox(width: 16),
-          Expanded(
+                color: iconColor.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: iconColor, size: 22),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
               child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                Text(title,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
                     style: AppFonts.poppins(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w600,
-                        fontSize: 14)),
-                Text(subtitle,
-                    style:
-                        AppFonts.poppins(color: Colors.grey[400], fontSize: 12))
-              ])),
-          if (trailing != null) ...[trailing!, const SizedBox(width: 6)],
-          const Icon(Icons.chevron_right, color: Colors.grey)
-        ]),
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 14,
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: AppFonts.poppins(
+                      color: Colors.grey[400],
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (trailing != null) ...[trailing!, const SizedBox(width: 6)],
+            const Icon(Icons.chevron_right, color: Colors.grey),
+          ],
+        ),
       ),
     );
   }
@@ -5897,42 +6700,49 @@ class _SettingsTile extends StatelessWidget {
 // =============================================================================
 class MockData {
   static List<CategoryModel> get categories => const [
-        CategoryModel(
-            name: 'All Images',
-            repository: 'All-images',
-            icon: Icons.photo_library,
-            accentColor: Colors.blueAccent),
-        CategoryModel(
-            name: 'Anime',
-            repository: 'anime_wallpapers',
-            icon: Icons.auto_awesome,
-            accentColor: Colors.orange),
-        CategoryModel(
-            name: 'Sport',
-            repository: 'sport',
-            icon: Icons.sports,
-            accentColor: Colors.green),
-        CategoryModel(
-            name: 'Cars',
-            repository: 'cars',
-            icon: Icons.directions_car,
-            accentColor: Colors.red),
-        CategoryModel(
-            name: 'Nature',
-            repository: 'nature',
-            icon: Icons.nature,
-            accentColor: Colors.green),
-        CategoryModel(
-            name: 'Space',
-            repository: 'space',
-            icon: Icons.rocket,
-            accentColor: Colors.purple),
-        CategoryModel(
-            name: '16:9 Ratio',
-            repository: 'imag-16-9',
-            icon: Icons.crop_landscape,
-            accentColor: Colors.cyan),
-      ];
+    CategoryModel(
+      name: 'All Images',
+      repository: 'All-images',
+      icon: Icons.photo_library,
+      accentColor: Colors.blueAccent,
+    ),
+    CategoryModel(
+      name: 'Anime',
+      repository: 'anime_wallpapers',
+      icon: Icons.auto_awesome,
+      accentColor: Colors.orange,
+    ),
+    CategoryModel(
+      name: 'Sport',
+      repository: 'sport',
+      icon: Icons.sports,
+      accentColor: Colors.green,
+    ),
+    CategoryModel(
+      name: 'Cars',
+      repository: 'cars',
+      icon: Icons.directions_car,
+      accentColor: Colors.red,
+    ),
+    CategoryModel(
+      name: 'Nature',
+      repository: 'nature',
+      icon: Icons.nature,
+      accentColor: Colors.green,
+    ),
+    CategoryModel(
+      name: 'Space',
+      repository: 'space',
+      icon: Icons.rocket,
+      accentColor: Colors.purple,
+    ),
+    CategoryModel(
+      name: '16:9 Ratio',
+      repository: 'imag-16-9',
+      icon: Icons.crop_landscape,
+      accentColor: Colors.cyan,
+    ),
+  ];
 }
 
 // =============================================================================
@@ -5952,39 +6762,39 @@ class CustomBottomNav extends StatelessWidget {
           child: Container(
             padding: const EdgeInsets.symmetric(vertical: 8),
             decoration: BoxDecoration(
-                color: Colors.black.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(30),
-                border:
-                    Border.all(color: Colors.white.withValues(alpha: 0.15))),
+              color: Colors.black.withValues(alpha: 0.45),
+              borderRadius: BorderRadius.circular(30),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.15)),
+            ),
             child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _NavItem(
-                      icon: Icons.home_rounded,
-                      label: 'Main',
-                      index: 0,
-                      provider: provider),
-                  _NavItem(
-                      icon: Icons.fiber_new_rounded,
-                      label: 'New',
-                      index: 1,
-                      provider: provider),
-                  _NavItem(
-                      icon: Icons.star_rounded,
-                      label: 'Best',
-                      index: 2,
-                      provider: provider),
-                  _NavItem(
-                      icon: Icons.crop_landscape_rounded,
-                      label: '16:9',
-                      index: 3,
-                      provider: provider),
-                  _NavItem(
-                      icon: Icons.grid_view_rounded,
-                      label: 'Catalog',
-                      index: 4,
-                      provider: provider),
-                ]),
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _NavItem(
+                  icon: Icons.home_rounded,
+                  label: 'Main',
+                  index: 0,
+                  provider: provider,
+                ),
+                _NavItem(
+                  icon: Icons.fiber_new_rounded,
+                  label: 'New',
+                  index: 1,
+                  provider: provider,
+                ),
+                _NavItem(
+                  icon: Icons.crop_landscape_rounded,
+                  label: '16:9',
+                  index: 2,
+                  provider: provider,
+                ),
+                _NavItem(
+                  icon: Icons.grid_view_rounded,
+                  label: 'Catalog',
+                  index: 3,
+                  provider: provider,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -5997,11 +6807,12 @@ class _NavItem extends StatelessWidget {
   final String label;
   final int index;
   final AppProvider provider;
-  const _NavItem(
-      {required this.icon,
-      required this.label,
-      required this.index,
-      required this.provider});
+  const _NavItem({
+    required this.icon,
+    required this.label,
+    required this.index,
+    required this.provider,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -6013,20 +6824,30 @@ class _NavItem extends StatelessWidget {
         curve: Curves.easeOutCubic,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-            color: isSelected
-                ? Colors.blueAccent.withValues(alpha: 0.22)
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(20)),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon,
-              color: isSelected ? Colors.blueAccent : Colors.grey, size: 22),
-          const SizedBox(height: 3),
-          Text(label,
+          color: isSelected
+              ? Colors.blueAccent.withValues(alpha: 0.22)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              color: isSelected ? Colors.blueAccent : Colors.grey,
+              size: 22,
+            ),
+            const SizedBox(height: 3),
+            Text(
+              label,
               style: AppFonts.poppins(
-                  fontSize: 9,
-                  color: isSelected ? Colors.blueAccent : Colors.grey,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.normal))
-        ]),
+                fontSize: 9,
+                color: isSelected ? Colors.blueAccent : Colors.grey,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -6049,17 +6870,19 @@ class _MainLayoutState extends State<MainLayout> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => _checkPrivacyThenPermissions());
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _checkPrivacyThenPermissions(),
+    );
   }
 
   void _checkPrivacyThenPermissions() {
     final privacyProvider = context.read<PrivacyProvider>();
     if (!privacyProvider.accepted) {
       showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => const PrivacyPolicyDialog()).then((_) async {
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => const PrivacyPolicyDialog(),
+      ).then((_) async {
         if (!mounted) return;
         await _requestInitialPermissions();
       });
@@ -6071,6 +6894,12 @@ class _MainLayoutState extends State<MainLayout> {
   /// ✅ إذن الإشعارات فقط عند الإقلاع. إذن المعرض يُطلب عند أول تحميل صورة
   /// (وقت الحاجة) — هذا ما توصي به سياسة Google Play ويقلّل حوارات البداية.
   Future<void> _requestInitialPermissions() async {
+    if (Platform.isIOS) {
+      final status = await AppTrackingTransparency.trackingAuthorizationStatus;
+      if (status == TrackingStatus.notDetermined) {
+        await AppTrackingTransparency.requestTrackingAuthorization();
+      }
+    }
     await NotificationService.requestPermissionAndSubscribe();
   }
 
@@ -6081,8 +6910,6 @@ class _MainLayoutState extends State<MainLayout> {
       case 1:
         return const NewScreen();
       case 2:
-        return const BestScreen();
-      case 3:
         return const Screen169();
       default:
         return const CatalogScreen();
@@ -6096,31 +6923,41 @@ class _MainLayoutState extends State<MainLayout> {
     return Scaffold(
       backgroundColor: Colors.transparent,
       extendBodyBehindAppBar: true,
-      body: Stack(children: [
-        const Positioned.fill(
+      body: Stack(
+        children: [
+          const Positioned.fill(
             child: DecoratedBox(
-                decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-              Color(0xFF0F0F1A),
-              Color(0xFF0F2027),
-              Color(0xFF1A1A2E)
-            ])))),
-        Positioned.fill(
-          // ✅ التبويب المعروض فقط يبقى في الذاكرة. كان IndexedStack يُبقي
-          // التبويبات الخمسة حيّة بكل صورها معاً — خمسة أضعاف الاستهلاك بلا
-          // فائدة. التبديل يبقى فورياً لأن قوائم الصور مخزّنة (futureOf) فلا
-          // يحدث أي طلب شبكة عند العودة، وPageStorageKey يحفظ موضع التمرير.
-          child: KeyedSubtree(
-            key: ValueKey<int>(provider.currentIndex),
-            child: _screenAt(provider.currentIndex),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF0F0F1A),
+                    Color(0xFF0F2027),
+                    Color(0xFF1A1A2E),
+                  ],
+                ),
+              ),
+            ),
           ),
-        ),
-        const Positioned(
-            bottom: 0, left: 0, right: 0, child: CustomBottomNav()),
-      ]),
+          Positioned.fill(
+            // ✅ التبويب المعروض فقط يبقى في الذاكرة. كان IndexedStack يُبقي
+            // التبويبات الأربعة حيّة بكل صورها معاً — استهلاك أقل بلا
+            // فائدة. التبديل يبقى فورياً لأن قوائم الصور مخزّنة (futureOf) فلا
+            // يحدث أي طلب شبكة عند العودة، وPageStorageKey يحفظ موضع التمرير.
+            child: KeyedSubtree(
+              key: ValueKey<int>(provider.currentIndex),
+              child: _screenAt(provider.currentIndex),
+            ),
+          ),
+          const Positioned(
+            bottom: 0,
+            left: 0,
+            right: 0,
+            child: CustomBottomNav(),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -6137,9 +6974,10 @@ class WallpaperApp extends StatelessWidget {
       title: '4K خلفيات',
       navigatorKey: NotificationService.navigatorKey,
       theme: ThemeData.dark().copyWith(
-          scaffoldBackgroundColor: Colors.transparent,
-          primaryColor: Colors.blueAccent,
-          colorScheme: const ColorScheme.dark(primary: Colors.blueAccent)),
+        scaffoldBackgroundColor: Colors.transparent,
+        primaryColor: Colors.blueAccent,
+        colorScheme: const ColorScheme.dark(primary: Colors.blueAccent),
+      ),
       home: const SplashScreen(),
     );
   }
@@ -6188,15 +7026,19 @@ void main() async {
     return true;
   };
 
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light));
+      statusBarIconBrightness: Brightness.light,
+    ),
+  );
 
   // تهيئة AdMob محدودة بمهلة حتى لا يتعطل الإقلاع على شبكة بطيئة.
   try {
-    await AdMobManager()
-        .initialize()
-        .timeout(const Duration(seconds: 3), onTimeout: () {});
+    await AdMobManager().initialize().timeout(
+      const Duration(seconds: 3),
+      onTimeout: () {},
+    );
   } catch (e) {
     AppLogger.error('AdMob initialization failed: $e');
   }
@@ -6205,8 +7047,11 @@ void main() async {
   final privacyProvider = PrivacyProvider();
   final coinsProvider = CoinsProvider();
 
-  await Future.wait(
-      [favProvider.load(), privacyProvider.load(), coinsProvider.load()]);
+  await Future.wait([
+    favProvider.load(),
+    privacyProvider.load(),
+    coinsProvider.load(),
+  ]);
 
   await coinsProvider.giveWelcomeBonus();
 

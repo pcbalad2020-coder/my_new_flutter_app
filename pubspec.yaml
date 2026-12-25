@@ -2,9 +2,8 @@ name: km2apps
 description: تطبيق خلفيات عالي الجودة
 
 environment:
-  # ✅ Flutter 3.27+ مطلوب لأن الكود يستخدم Color.withValues(alpha:)
-  sdk: '>=3.6.0 <4.0.0'
-  flutter: '>=3.27.0'
+  sdk: '>=3.14.0 <4.0.0'
+  flutter: '>=3.47.0'
 
 publish_to: 'none'
 version: 1.0.3+25
@@ -44,6 +43,9 @@ dependencies:
 
   # لوحة تحكم المشرف — اختيار الصورة من المعرض قبل رفعها
   image_picker: ^1.2.4
+  flutter_secure_storage: ^10.3.4
+  app_tracking_transparency: ^2.0.7
+  material_ui: ^1.14.0
 
 dev_dependencies:
   flutter_test:

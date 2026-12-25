@@ -87,5 +87,7 @@
 	<!-- ✅ Google AdMob Configuration -->
 	<key>GADApplicationIdentifier</key>
 	<string>ca-app-pub-4756404048214956~5448250876</string>
+	<key>NSUserTrackingUsageDescription</key>
+	<string>نستخدم معرّف الإعلانات لتقديم إعلانات ذات صلة وتحسين تجربة التطبيق.</string>
 </dict>
 </plist>

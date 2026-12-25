@@ -1,17 +1,27 @@
-# wallpaper
+# KM2 Wallpapers
 
-A new Flutter project.
+تطبيق Flutter لخلفيات عالية الدقة يدعم Android وiOS مع الأقسام والفيديوهات الترويجية والإشعارات ولوحة تحكم المشرف.
 
-## Getting Started
+## الميزات
 
-This project is a starting point for a Flutter application.
+- تصفح أقسام الخلفيات والخلفيات الأفقية والإضافات الجديدة.
+- البحث والمفضلة وتحميل ومشاركة الخلفيات.
+- الإشعارات المحلية وFirebase Messaging والتذكير اليومي.
+- إعلانات AdMob ودعم ATT على iOS.
+- رفع الصور وإدارة الإعلانات والتذكيرات من لوحة المشرف عبر GitHub.
 
-A few resources to get you started if this is your first Flutter project:
+## التشغيل
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+```bash
+flutter pub get
+flutter run
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+يتطلب Flutter 3.47 أو أحدث وDart 3.14 أو أحدث.
+
+## الاختبارات والتحليل
+
+```bash
+flutter analyze
+flutter test
+```

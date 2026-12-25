@@ -1,10 +1,13 @@
+// cSpell:disable
 import 'dart:convert';
 import 'dart:typed_data';
-import 'package:flutter/material.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:dio/dio.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'main.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:km2apps/app_config.dart';
+import 'package:km2apps/main.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // الإعدادات الثابتة
@@ -28,21 +31,19 @@ class AdminConfig {
   };
 
   static const String _tokenKey = 'admin_github_token';
+  static const FlutterSecureStorage _secureStorage = FlutterSecureStorage();
 
   static Future<String?> getToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString(_tokenKey);
+    final token = await _secureStorage.read(key: _tokenKey);
     return (token == null || token.isEmpty) ? null : token;
   }
 
   static Future<void> setToken(String token) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_tokenKey, token.trim());
+    await _secureStorage.write(key: _tokenKey, value: token.trim());
   }
 
   static Future<void> clearToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_tokenKey);
+    await _secureStorage.delete(key: _tokenKey);
   }
 }
 
@@ -56,19 +57,21 @@ class AdminResult {
 }
 
 class AdminService {
-  static Dio _dio(String token) => Dio(BaseOptions(
-        baseUrl: 'https://api.github.com',
-        connectTimeout: const Duration(seconds: 20),
-        receiveTimeout: const Duration(seconds: 60),
-        sendTimeout: const Duration(seconds: 120),
-        headers: {
-          'Accept': 'application/vnd.github+json',
-          'Authorization': 'Bearer $token',
-          'X-GitHub-Api-Version': '2022-11-28',
-          'User-Agent': 'KM2-Admin/1.0',
-        },
-        validateStatus: (code) => code != null && code < 500,
-      ));
+  static Dio _dio(String token) => Dio(
+    BaseOptions(
+      baseUrl: 'https://api.github.com',
+      connectTimeout: const Duration(seconds: 20),
+      receiveTimeout: const Duration(seconds: 60),
+      sendTimeout: const Duration(seconds: 120),
+      headers: {
+        'Accept': 'application/vnd.github+json',
+        'Authorization': 'Bearer $token',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'KM2-Admin/1.0',
+      },
+      validateStatus: (code) => code != null && code < 500,
+    ),
+  );
 
   /// التحقق من صلاحية التوكن
   static Future<AdminResult> verifyToken(String token) async {
@@ -89,7 +92,9 @@ class AdminService {
 
   /// قراءة files.json مع الـ sha اللازم للتحديث
   static Future<Map<String, dynamic>?> _readManifest(
-      String token, String repo) async {
+    String token,
+    String repo,
+  ) async {
     final res = await _dio(token).get(
       '/repos/${AdminConfig.owner}/$repo/contents/files.json',
       queryParameters: {'ref': AdminConfig.branch},
@@ -132,7 +137,9 @@ class AdminService {
   }
 
   static Future<Map<String, dynamic>?> _readUploadDates(
-      String token, String repo) async {
+    String token,
+    String repo,
+  ) async {
     final res = await _dio(token).get(
       '/repos/${AdminConfig.owner}/$repo/contents/upload_dates.json',
       queryParameters: {'ref': AdminConfig.branch},
@@ -162,7 +169,11 @@ class AdminService {
   }
 
   static Future<String?> _saveUploadDate(
-      String token, String repo, String fileName, String uploadedAt) async {
+    String token,
+    String repo,
+    String fileName,
+    String uploadedAt,
+  ) async {
     try {
       final current = await _readUploadDates(token, repo);
       final dates = <String, String>{};
@@ -227,7 +238,7 @@ class AdminService {
     '.jpg',
     '.jpeg',
     '.png',
-    '.webp'
+    '.webp',
   ];
 
   /// يقترح اسماً رقمياً تالياً حسب نمط التسمية الموجود (1.jpg, 2.jpg ...)
@@ -253,13 +264,16 @@ class AdminService {
     // iCloud ولم تُنزَّل على الجهاز بعد (خيار Optimize iPhone Storage).
     if (bytes.isEmpty) {
       return const AdminResult(
-          false,
-          'الملف فارغ (0 بايت) — الصورة على iCloud ولم تُنزَّل بعد. '
-          'افتحها في تطبيق الصور حتى تكتمل ثم أعد المحاولة');
+        false,
+        'الملف فارغ (0 بايت) — الصورة على iCloud ولم تُنزَّل بعد. '
+        'افتحها في تطبيق الصور حتى تكتمل ثم أعد المحاولة',
+      );
     }
     if (bytes.length < 1024) {
-      return AdminResult(false,
-          'حجم الملف ${bytes.length} بايت فقط — يبدو تالفاً، اختر صورة أخرى');
+      return AdminResult(
+        false,
+        'حجم الملف ${bytes.length} بايت فقط — يبدو تالفاً، اختر صورة أخرى',
+      );
     }
 
     try {
@@ -306,8 +320,12 @@ class AdminService {
       }
 
       final uploadedAtIso = DateTime.now().toUtc().toIso8601String();
-      final uploadDateError =
-          await _saveUploadDate(token, repo, fileName, uploadedAtIso);
+      final uploadDateError = await _saveUploadDate(
+        token,
+        repo,
+        fileName,
+        uploadedAtIso,
+      );
 
       // تحديث files.json — أو إنشاؤه من الصفر إن كان مفقوداً
       final updated = _sorted({...known, fileName}.toList());
@@ -324,11 +342,14 @@ class AdminService {
               ? 'create files.json via admin panel'
               : 'update files.json ($fileName)',
           'content': base64Encode(
-              utf8.encode(const JsonEncoder.withIndent('').convert({
-            'thumbs': manifest?['thumbs'] == true,
-            'files': updated,
-            'uploadedAt': uploadedAt,
-          }))),
+            utf8.encode(
+              const JsonEncoder.withIndent('').convert({
+                'thumbs': manifest?['thumbs'] == true,
+                'files': updated,
+                'uploadedAt': uploadedAt,
+              }),
+            ),
+          ),
           // sha مطلوب للتحديث فقط ويجب ألا يُرسل عند الإنشاء
           if (manifest != null) 'sha': manifest['sha'],
           'branch': AdminConfig.branch,
@@ -340,15 +361,18 @@ class AdminService {
         final datesMessage = uploadDateError == null
             ? ''
             : ' كما فشل حفظ تاريخ الرفع: $uploadDateError';
-        return AdminResult(true,
-            'رُفعت "$fileName" ✅ لكن تحديث files.json فشل ($msg)$datesMessage');
+        return AdminResult(
+          true,
+          'رُفعت "$fileName" ✅ لكن تحديث files.json فشل ($msg)$datesMessage',
+        );
       }
 
       return AdminResult(
-          true,
-          manifest == null
-              ? 'تم رفع "$fileName" وإنشاء files.json بـ ${updated.length} صورة ✅'
-              : 'تم رفع "$fileName" ✅ (${updated.length} صورة في القسم)');
+        true,
+        manifest == null
+            ? 'تم رفع "$fileName" وإنشاء files.json بـ ${updated.length} صورة ✅'
+            : 'تم رفع "$fileName" ✅ (${updated.length} صورة في القسم)',
+      );
     } catch (e) {
       return AdminResult(false, 'خطأ أثناء الرفع: $e');
     }
@@ -365,8 +389,10 @@ class AdminService {
       );
       if (res.statusCode != 200 || res.data is! Map) return null;
       final sha = res.data['sha'] as String?;
-      final encoded =
-          (res.data['content'] as String? ?? '').replaceAll('\n', '');
+      final encoded = (res.data['content'] as String? ?? '').replaceAll(
+        '\n',
+        '',
+      );
       if (sha == null) return null;
       final decoded = jsonDecode(utf8.decode(base64Decode(encoded)));
       if (decoded is! Map) return null;
@@ -398,7 +424,9 @@ class AdminService {
       if (imageBytes != null && imageBytes.isNotEmpty) {
         if (imageBytes.length < 1024) {
           return AdminResult(
-              false, 'حجم الصورة ${imageBytes.length} بايت فقط — يبدو تالفاً');
+            false,
+            'حجم الصورة ${imageBytes.length} بايت فقط — يبدو تالفاً',
+          );
         }
         final ext = _allowedExtensions.contains(imageExtension.toLowerCase())
             ? imageExtension.toLowerCase()
@@ -419,7 +447,9 @@ class AdminService {
         if (up.statusCode != 201 && up.statusCode != 200) {
           final msg = up.data is Map ? up.data['message'] : '';
           return AdminResult(
-              false, 'فشل رفع صورة الشريط (${up.statusCode}) $msg');
+            false,
+            'فشل رفع صورة الشريط (${up.statusCode}) $msg',
+          );
         }
       }
 
@@ -441,7 +471,8 @@ class AdminService {
         data: {
           'message': active ? 'publish promo' : 'disable promo',
           'content': base64Encode(
-              utf8.encode(const JsonEncoder.withIndent('  ').convert(payload))),
+            utf8.encode(const JsonEncoder.withIndent('  ').convert(payload)),
+          ),
           if (existing != null) 'sha': existing['sha'],
           'branch': AdminConfig.branch,
         },
@@ -454,10 +485,11 @@ class AdminService {
 
       GitHubService.clearPromoCache();
       return AdminResult(
-          true,
-          active
-              ? 'نُشر الشريط ✅ — اضغط «عرض في التطبيق» لرؤيته فوراً'
-              : 'أُوقف الشريط ✅ — لن يظهر لأي مستخدم');
+        true,
+        active
+            ? 'نُشر الشريط ✅ — اضغط «عرض في التطبيق» لرؤيته فوراً'
+            : 'أُوقف الشريط ✅ — لن يظهر لأي مستخدم',
+      );
     } catch (e) {
       return AdminResult(false, 'خطأ أثناء نشر الشريط: $e');
     }
@@ -485,11 +517,15 @@ class AdminService {
 
       if (res.statusCode == 204) {
         return const AdminResult(
-            true, 'أُرسل الطلب ✅ — يصل الإشعار خلال ~30 ثانية');
+          true,
+          'أُرسل الطلب ✅ — يصل الإشعار خلال ~30 ثانية',
+        );
       }
       if (res.statusCode == 404) {
-        return const AdminResult(false,
-            'المستودع ${AdminConfig.controlRepo} غير موجود أو التوكن بلا صلاحية عليه');
+        return const AdminResult(
+          false,
+          'المستودع ${AdminConfig.controlRepo} غير موجود أو التوكن بلا صلاحية عليه',
+        );
       }
       final msg = res.data is Map ? res.data['message'] : '';
       return AdminResult(false, 'فشل الإرسال (${res.statusCode}) $msg');
@@ -509,8 +545,10 @@ class AdminService {
       );
       if (res.statusCode != 200 || res.data is! Map) return null;
       final sha = res.data['sha'] as String?;
-      final encoded =
-          (res.data['content'] as String? ?? '').replaceAll('\n', '');
+      final encoded = (res.data['content'] as String? ?? '').replaceAll(
+        '\n',
+        '',
+      );
       if (sha == null) return null;
       final decoded = jsonDecode(utf8.decode(base64Decode(encoded)));
       if (decoded is! Map) return null;
@@ -533,8 +571,11 @@ class AdminService {
           'message': existing == null
               ? 'create daily_reminder.json via admin panel'
               : 'update daily_reminder.json via admin panel',
-          'content': base64Encode(utf8.encode(
-              const JsonEncoder.withIndent('  ').convert(config.toJson()))),
+          'content': base64Encode(
+            utf8.encode(
+              const JsonEncoder.withIndent('  ').convert(config.toJson()),
+            ),
+          ),
           if (existing != null) 'sha': existing['sha'],
           'branch': AdminConfig.branch,
         },
@@ -543,15 +584,18 @@ class AdminService {
       if (res.statusCode != 200 && res.statusCode != 201) {
         final msg = res.data is Map ? res.data['message'] : '';
         return AdminResult(
-            false, 'فشل حفظ التذكير اليومي (${res.statusCode}) $msg');
+          false,
+          'فشل حفظ التذكير اليومي (${res.statusCode}) $msg',
+        );
       }
 
       GitHubService.clearDailyReminderCache();
       return AdminResult(
-          true,
-          config.enabled
-              ? 'حُفظ التذكير اليومي ✅ — سيصل للمستخدمين خلال يوم أو يومين'
-              : 'عُطّل التذكير اليومي ✅ — لن يُرسل بعد الآن');
+        true,
+        config.enabled
+            ? 'حُفظ التذكير اليومي ✅ — سيصل للمستخدمين خلال يوم أو يومين'
+            : 'عُطّل التذكير اليومي ✅ — لن يُرسل بعد الآن',
+      );
     } catch (e) {
       return AdminResult(false, 'خطأ أثناء حفظ التذكير اليومي: $e');
     }
@@ -601,9 +645,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           appBar: AppBar(
             backgroundColor: _panel,
             elevation: 0,
-            title: const Text('لوحة التحكم',
-                style: TextStyle(
-                    fontFamily: 'Poppins', fontWeight: FontWeight.bold)),
+            title: const Text(
+              'لوحة التحكم',
+              style: TextStyle(
+                fontFamily: 'Poppins',
+                fontWeight: FontWeight.bold,
+              ),
+            ),
             bottom: const TabBar(
               isScrollable: true,
               indicatorColor: Colors.blueAccent,
@@ -613,8 +661,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                 Tab(icon: Icon(Icons.cloud_upload_outlined), text: 'رفع صورة'),
                 Tab(icon: Icon(Icons.campaign_outlined), text: 'الشريط'),
                 Tab(
-                    icon: Icon(Icons.notifications_active_outlined),
-                    text: 'إشعار'),
+                  icon: Icon(Icons.notifications_active_outlined),
+                  text: 'إشعار',
+                ),
                 Tab(icon: Icon(Icons.key_outlined), text: 'المفتاح'),
               ],
             ),
@@ -678,7 +727,8 @@ class _UploadTabState extends State<_UploadTab> {
           _picked = null;
           _bytes = null;
           _statusOk = false;
-          _status = 'تعذّرت قراءة الصورة (0 بايت) — غالباً لأنها مخزّنة في '
+          _status =
+              'تعذّرت قراءة الصورة (0 بايت) — غالباً لأنها مخزّنة في '
               'iCloud ولم تُنزَّل. افتحها في تطبيق الصور وانتظر اكتمالها '
               'ثم أعد المحاولة';
         });
@@ -758,8 +808,10 @@ class _UploadTabState extends State<_UploadTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('القسم',
-                  style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const Text(
+                'القسم',
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
                 initialValue: _repoLabel,
@@ -767,14 +819,21 @@ class _UploadTabState extends State<_UploadTab> {
                 decoration: const InputDecoration(
                   border: OutlineInputBorder(),
                   isDense: true,
-                  contentPadding:
-                      EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+                  contentPadding: EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
                 ),
                 items: AdminConfig.repos.keys
-                    .map((label) => DropdownMenuItem(
+                    .map(
+                      (label) => DropdownMenuItem(
                         value: label,
-                        child: Text(label,
-                            style: const TextStyle(color: Colors.white))))
+                        child: Text(
+                          label,
+                          style: const TextStyle(color: Colors.white),
+                        ),
+                      ),
+                    )
                     .toList(),
                 onChanged: (v) => setState(() => _repoLabel = v ?? _repoLabel),
               ),
@@ -787,12 +846,15 @@ class _UploadTabState extends State<_UploadTab> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (_picked != null) ...[
-                Text('الصورة المختارة: ${_picked!.name}',
-                    style: const TextStyle(color: Colors.white, fontSize: 13)),
+                Text(
+                  'الصورة المختارة: ${_picked!.name}',
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                ),
                 const SizedBox(height: 4),
                 Text(
-                    'الحجم: ${((_bytes?.length ?? 0) / 1024 / 1024).toStringAsFixed(2)} ميجابايت',
-                    style: TextStyle(color: Colors.grey[500], fontSize: 12)),
+                  'الحجم: ${((_bytes?.length ?? 0) / 1024 / 1024).toStringAsFixed(2)} ميجابايت',
+                  style: TextStyle(color: Colors.grey[500], fontSize: 12),
+                ),
                 const SizedBox(height: 12),
               ],
               OutlinedButton.icon(
@@ -805,13 +867,15 @@ class _UploadTabState extends State<_UploadTab> {
         ),
         const SizedBox(height: 16),
         ElevatedButton.icon(
-          onPressed:
-              (_busy || _bytes == null || _bytes!.isEmpty) ? null : _upload,
+          onPressed: (_busy || _bytes == null || _bytes!.isEmpty)
+              ? null
+              : _upload,
           icon: _busy
               ? const SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2))
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
               : const Icon(Icons.cloud_upload),
           label: Text(_busy ? 'جاري الرفع...' : 'رفع الصورة'),
           style: ElevatedButton.styleFrom(
@@ -877,7 +941,7 @@ class _PromoTabState extends State<_PromoTab> {
     'يوم',
     '3 أيام',
     'أسبوع',
-    'بلا انتهاء'
+    'بلا انتهاء',
   ];
 
   @override
@@ -919,8 +983,10 @@ class _PromoTabState extends State<_PromoTab> {
 
   Future<void> _pick() async {
     try {
-      final file = await ImagePicker()
-          .pickImage(source: ImageSource.gallery, imageQuality: 92);
+      final file = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 92,
+      );
       if (file == null) return;
       final bytes = await file.readAsBytes();
       if (!mounted) return;
@@ -928,7 +994,8 @@ class _PromoTabState extends State<_PromoTab> {
       if (bytes.isEmpty) {
         setState(() {
           _statusOk = false;
-          _status = 'تعذّرت قراءة الصورة (0 بايت) — قد تكون مخزّنة في iCloud. '
+          _status =
+              'تعذّرت قراءة الصورة (0 بايت) — قد تكون مخزّنة في iCloud. '
               'افتحها في تطبيق الصور حتى تكتمل ثم أعد المحاولة';
         });
         return;
@@ -1040,27 +1107,32 @@ class _PromoTabState extends State<_PromoTab> {
     }
 
     final hasImage = _bytes != null || _keepImage != null;
-    final previewRatio =
-        _ratio > 0 ? _ratio : (_keepRatio > 0 ? _keepRatio : 16 / 7);
+    final previewRatio = _ratio > 0
+        ? _ratio
+        : (_keepRatio > 0 ? _keepRatio : 16 / 7);
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         // حالة الشريط الحالية
         _AdminPanelBox(
-          child: Row(children: [
-            Icon(_currentlyActive ? Icons.campaign : Icons.campaign_outlined,
-                color: _currentlyActive ? Colors.green : Colors.grey),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                _currentlyActive
-                    ? 'الشريط نشط حالياً في التطبيق'
-                    : 'الشريط متوقف — لا يظهر لأحد',
-                style: const TextStyle(color: Colors.white, fontSize: 13),
+          child: Row(
+            children: [
+              Icon(
+                _currentlyActive ? Icons.campaign : Icons.campaign_outlined,
+                color: _currentlyActive ? Colors.green : Colors.grey,
               ),
-            ),
-          ]),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  _currentlyActive
+                      ? 'الشريط نشط حالياً في التطبيق'
+                      : 'الشريط متوقف — لا يظهر لأحد',
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
 
@@ -1069,16 +1141,20 @@ class _PromoTabState extends State<_PromoTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('الصورة (اختيارية)',
-                  style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const Text(
+                'الصورة (اختيارية)',
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
               const SizedBox(height: 10),
               if (_bytes != null)
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
                   child: AspectRatio(
                     aspectRatio: previewRatio.clamp(0.6, 4.0),
-                    child: Image.memory(Uint8List.fromList(_bytes!),
-                        fit: BoxFit.cover),
+                    child: Image.memory(
+                      Uint8List.fromList(_bytes!),
+                      fit: BoxFit.cover,
+                    ),
                   ),
                 )
               else if (_keepImage != null)
@@ -1088,41 +1164,53 @@ class _PromoTabState extends State<_PromoTab> {
                     color: Colors.blueAccent.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: const Row(children: [
-                    Icon(Icons.image_outlined,
-                        color: Colors.blueAccent, size: 18),
-                    SizedBox(width: 8),
-                    Expanded(
-                      child: Text('الصورة الحالية محفوظة',
-                          style: TextStyle(color: Colors.white, fontSize: 12)),
-                    ),
-                  ]),
+                  child: const Row(
+                    children: [
+                      Icon(
+                        Icons.image_outlined,
+                        color: Colors.blueAccent,
+                        size: 18,
+                      ),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'الصورة الحالية محفوظة',
+                          style: TextStyle(color: Colors.white, fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               if (hasImage) const SizedBox(height: 10),
-              Row(children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _busy ? null : _pick,
-                    icon: const Icon(Icons.photo_library_outlined, size: 18),
-                    label: Text(hasImage ? 'تغيير' : 'اختر صورة'),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _busy ? null : _pick,
+                      icon: const Icon(Icons.photo_library_outlined, size: 18),
+                      label: Text(hasImage ? 'تغيير' : 'اختر صورة'),
+                    ),
                   ),
-                ),
-                if (hasImage) ...[
-                  const SizedBox(width: 8),
-                  IconButton(
-                    onPressed: _busy ? null : _removeImage,
-                    icon: const Icon(Icons.delete_outline,
-                        color: Colors.redAccent),
-                    tooltip: 'إزالة الصورة',
-                  ),
+                  if (hasImage) ...[
+                    const SizedBox(width: 8),
+                    IconButton(
+                      onPressed: _busy ? null : _removeImage,
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        color: Colors.redAccent,
+                      ),
+                      tooltip: 'إزالة الصورة',
+                    ),
+                  ],
                 ],
-              ]),
+              ),
               if (_ratio > 0) ...[
                 const SizedBox(height: 8),
                 Text(
-                    'النسبة ${_ratio.toStringAsFixed(2)} — ارتفاع الشريط '
-                    'سيطابق صورتك تماماً بلا قصّ',
-                    style: TextStyle(color: Colors.grey[500], fontSize: 11)),
+                  'النسبة ${_ratio.toStringAsFixed(2)} — ارتفاع الشريط '
+                  'سيطابق صورتك تماماً بلا قصّ',
+                  style: TextStyle(color: Colors.grey[500], fontSize: 11),
+                ),
               ],
             ],
           ),
@@ -1176,8 +1264,10 @@ class _PromoTabState extends State<_PromoTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('مدة العرض (تبدأ من لحظة النشر)',
-                  style: TextStyle(color: Colors.white70, fontSize: 13)),
+              const Text(
+                'مدة العرض (تبدأ من لحظة النشر)',
+                style: TextStyle(color: Colors.white70, fontSize: 13),
+              ),
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
@@ -1188,24 +1278,30 @@ class _PromoTabState extends State<_PromoTab> {
                     onTap: () => setState(() => _hours = _durations[i]),
                     child: Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 8),
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
                       decoration: BoxDecoration(
                         color: selected
                             ? Colors.blueAccent.withValues(alpha: 0.25)
                             : const Color(0xFF1A2533),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
-                            color: selected
-                                ? Colors.blueAccent
-                                : const Color(0x1FFFFFFF)),
+                          color: selected
+                              ? Colors.blueAccent
+                              : const Color(0x1FFFFFFF),
+                        ),
                       ),
-                      child: Text(_durationLabels[i],
-                          style: TextStyle(
-                              color: selected ? Colors.blueAccent : Colors.grey,
-                              fontSize: 12.5,
-                              fontWeight: selected
-                                  ? FontWeight.w600
-                                  : FontWeight.normal)),
+                      child: Text(
+                        _durationLabels[i],
+                        style: TextStyle(
+                          color: selected ? Colors.blueAccent : Colors.grey,
+                          fontSize: 12.5,
+                          fontWeight: selected
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                        ),
+                      ),
                     ),
                   );
                 }),
@@ -1221,7 +1317,8 @@ class _PromoTabState extends State<_PromoTab> {
               ? const SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2))
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
               : const Icon(Icons.campaign),
           label: Text(_busy ? 'جاري النشر...' : 'نشر الشريط'),
           style: ElevatedButton.styleFrom(
@@ -1233,10 +1330,14 @@ class _PromoTabState extends State<_PromoTab> {
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: _busy ? null : () => _publish(active: false),
-          icon: const Icon(Icons.visibility_off_outlined,
-              color: Colors.redAccent),
-          label: const Text('إيقاف الشريط الآن',
-              style: TextStyle(color: Colors.redAccent)),
+          icon: const Icon(
+            Icons.visibility_off_outlined,
+            color: Colors.redAccent,
+          ),
+          label: const Text(
+            'إيقاف الشريط الآن',
+            style: TextStyle(color: Colors.redAccent),
+          ),
           style: OutlinedButton.styleFrom(
             side: const BorderSide(color: Colors.redAccent),
             padding: const EdgeInsets.symmetric(vertical: 14),
@@ -1261,7 +1362,8 @@ class _PromoTabState extends State<_PromoTab> {
         ],
         const SizedBox(height: 16),
         const _HintBox(
-          text: 'الشريط يظهر فوق السلايدر في الشاشة الرئيسية، وارتفاعه يطابق '
+          text:
+              'الشريط يظهر فوق السلايدر في الشاشة الرئيسية، وارتفاعه يطابق '
               'مقاس صورتك تماماً بلا قصّ.\n\n'
               '«إيقاف الشريط» يخفيه فوراً عن الجميع بلا حذف، فيمكنك إعادة '
               'نشره لاحقاً بنفس المحتوى.',
@@ -1312,24 +1414,32 @@ class _NotifyTabState extends State<_NotifyTab> {
       return;
     }
 
-    final confirmed = await showDialog<bool>(
+    final confirmed =
+        await showDialog<bool>(
           context: context,
           builder: (_) => AlertDialog(
             backgroundColor: const Color(0xFF1A2533),
-            title: const Text('تأكيد الإرسال',
-                style: TextStyle(color: Colors.white)),
+            title: const Text(
+              'تأكيد الإرسال',
+              style: TextStyle(color: Colors.white),
+            ),
             content: Text(
-                'سيصل هذا الإشعار إلى جميع المستخدمين ولا يمكن التراجع عنه.\n\n'
-                '«${_titleCtrl.text.trim()}»',
-                style: TextStyle(color: Colors.grey[400])),
+              'سيصل هذا الإشعار إلى جميع المستخدمين ولا يمكن التراجع عنه.\n\n'
+              '«${_titleCtrl.text.trim()}»',
+              style: TextStyle(color: Colors.grey[400]),
+            ),
             actions: [
               TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: const Text('إلغاء')),
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('إلغاء'),
+              ),
               TextButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: const Text('إرسال',
-                      style: TextStyle(color: Colors.redAccent))),
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text(
+                  'إرسال',
+                  style: TextStyle(color: Colors.redAccent),
+                ),
+              ),
             ],
           ),
         ) ??
@@ -1401,13 +1511,18 @@ class _NotifyTabState extends State<_NotifyTab> {
                 ),
                 items: [
                   const DropdownMenuItem<String>(
-                      value: null,
-                      child:
-                          Text('بدون', style: TextStyle(color: Colors.white))),
-                  ...AdminConfig.repos.keys.map((label) => DropdownMenuItem(
+                    value: null,
+                    child: Text('بدون', style: TextStyle(color: Colors.white)),
+                  ),
+                  ...AdminConfig.repos.keys.map(
+                    (label) => DropdownMenuItem(
                       value: label,
-                      child: Text(label,
-                          style: const TextStyle(color: Colors.white)))),
+                      child: Text(
+                        label,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  ),
                 ],
                 onChanged: (v) => setState(() => _category = v),
               ),
@@ -1421,7 +1536,8 @@ class _NotifyTabState extends State<_NotifyTab> {
               ? const SizedBox(
                   width: 18,
                   height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2))
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
               : const Icon(Icons.send),
           label: Text(_busy ? 'جاري الإرسال...' : 'إرسال للجميع'),
           style: ElevatedButton.styleFrom(
@@ -1438,8 +1554,8 @@ class _NotifyTabState extends State<_NotifyTab> {
         _DailyReminderCard(token: widget.token),
         const SizedBox(height: 16),
         const _HintBox(
-            text:
-                '                       -----------------  KASEM  ------------------- '),
+          text: '                       -----------------  KASEM  ------------------- ',
+        ),
       ],
     );
   }
@@ -1507,9 +1623,11 @@ class _DailyReminderCardState extends State<_DailyReminderCard> {
     setState(() {
       _loading = false;
       final data = current?['data'] as Map<String, dynamic>?;
-      _fill(data == null
-          ? DailyReminderModel.defaults
-          : DailyReminderModel.fromJson(data));
+      _fill(
+        data == null
+            ? DailyReminderModel.defaults
+            : DailyReminderModel.fromJson(data),
+      );
     });
   }
 
@@ -1561,8 +1679,11 @@ class _DailyReminderCardState extends State<_DailyReminderCard> {
   Widget build(BuildContext context) {
     if (_loading) {
       return const Center(
-          child: Padding(
-              padding: EdgeInsets.all(24), child: CircularProgressIndicator()));
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: CircularProgressIndicator(),
+        ),
+      );
     }
     return _AdminPanelBox(
       child: Column(
@@ -1573,9 +1694,13 @@ class _DailyReminderCardState extends State<_DailyReminderCard> {
               const Icon(Icons.alarm_outlined, color: Colors.blueAccent),
               const SizedBox(width: 8),
               const Expanded(
-                child: Text('التذكير اليومي التلقائي (12 ظهراً و10 مساءً)',
-                    style: TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.bold)),
+                child: Text(
+                  'التذكير اليومي التلقائي (12 ظهراً و10 مساءً)',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
               Switch(
                 value: _enabled,
@@ -1586,20 +1711,25 @@ class _DailyReminderCardState extends State<_DailyReminderCard> {
           ),
           const SizedBox(height: 4),
           Text(
-              'يُرسل تلقائياً من كل جهاز (بلا حاجة لضغط زر) بتوقيت المستخدم '
-              'المحلي — يعمل على أندرويد وآيفون معاً، ومستقل عن الإشعار '
-              'اليدوي أعلاه.',
-              style: TextStyle(color: Colors.grey[400], fontSize: 12)),
+            'يُرسل تلقائياً من كل جهاز (بلا حاجة لضغط زر) بتوقيت المستخدم '
+            'المحلي — يعمل على أندرويد وآيفون معاً، ومستقل عن الإشعار '
+            'اليدوي أعلاه.',
+            style: TextStyle(color: Colors.grey[400], fontSize: 12),
+          ),
           const SizedBox(height: 16),
-          const Text('☀️ إشعار الظهر',
-              style: TextStyle(color: Colors.blueAccent)),
+          const Text(
+            '☀️ إشعار الظهر',
+            style: TextStyle(color: Colors.blueAccent),
+          ),
           const SizedBox(height: 8),
           TextField(
             controller: _noonTitleCtrl,
             maxLength: 60,
             style: const TextStyle(color: Colors.white),
             decoration: const InputDecoration(
-                border: OutlineInputBorder(), labelText: 'عنوان إشعار الظهر'),
+              border: OutlineInputBorder(),
+              labelText: 'عنوان إشعار الظهر',
+            ),
           ),
           const SizedBox(height: 8),
           TextField(
@@ -1608,18 +1738,24 @@ class _DailyReminderCardState extends State<_DailyReminderCard> {
             maxLength: 160,
             style: const TextStyle(color: Colors.white),
             decoration: const InputDecoration(
-                border: OutlineInputBorder(), labelText: 'نص إشعار الظهر'),
+              border: OutlineInputBorder(),
+              labelText: 'نص إشعار الظهر',
+            ),
           ),
           const SizedBox(height: 16),
-          const Text('🌙 إشعار المساء',
-              style: TextStyle(color: Colors.blueAccent)),
+          const Text(
+            '🌙 إشعار المساء',
+            style: TextStyle(color: Colors.blueAccent),
+          ),
           const SizedBox(height: 8),
           TextField(
             controller: _nightTitleCtrl,
             maxLength: 60,
             style: const TextStyle(color: Colors.white),
             decoration: const InputDecoration(
-                border: OutlineInputBorder(), labelText: 'عنوان إشعار المساء'),
+              border: OutlineInputBorder(),
+              labelText: 'عنوان إشعار المساء',
+            ),
           ),
           const SizedBox(height: 8),
           TextField(
@@ -1628,7 +1764,9 @@ class _DailyReminderCardState extends State<_DailyReminderCard> {
             maxLength: 160,
             style: const TextStyle(color: Colors.white),
             decoration: const InputDecoration(
-                border: OutlineInputBorder(), labelText: 'نص إشعار المساء'),
+              border: OutlineInputBorder(),
+              labelText: 'نص إشعار المساء',
+            ),
           ),
           const SizedBox(height: 16),
           ElevatedButton.icon(
@@ -1637,7 +1775,8 @@ class _DailyReminderCardState extends State<_DailyReminderCard> {
                 ? const SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2))
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
                 : const Icon(Icons.save_outlined),
             label: Text(_busy ? 'جاري الحفظ...' : 'حفظ التذكير اليومي'),
             style: ElevatedButton.styleFrom(
@@ -1726,19 +1865,23 @@ class _TokenTabState extends State<_TokenTab> {
       padding: const EdgeInsets.all(16),
       children: [
         _AdminPanelBox(
-          child: Row(children: [
-            Icon(hasToken ? Icons.verified_user : Icons.gpp_maybe,
-                color: hasToken ? Colors.green : Colors.orange),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                hasToken
-                    ? 'التوكن محفوظ على هذا الجهاز'
-                    : 'لا يوجد توكن — اللوحة معطّلة',
-                style: const TextStyle(color: Colors.white, fontSize: 13),
+          child: Row(
+            children: [
+              Icon(
+                hasToken ? Icons.verified_user : Icons.gpp_maybe,
+                color: hasToken ? Colors.green : Colors.orange,
               ),
-            ),
-          ]),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  hasToken
+                      ? 'التوكن محفوظ على هذا الجهاز'
+                      : 'لا يوجد توكن — اللوحة معطّلة',
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         _AdminPanelBox(
@@ -1754,7 +1897,8 @@ class _TokenTabState extends State<_TokenTab> {
                   labelText: 'GitHub Personal Access Token',
                   suffixIcon: IconButton(
                     icon: Icon(
-                        _obscure ? Icons.visibility : Icons.visibility_off),
+                      _obscure ? Icons.visibility : Icons.visibility_off,
+                    ),
                     onPressed: () => setState(() => _obscure = !_obscure),
                   ),
                 ),
@@ -1773,10 +1917,14 @@ class _TokenTabState extends State<_TokenTab> {
                 const SizedBox(height: 8),
                 TextButton.icon(
                   onPressed: _remove,
-                  icon:
-                      const Icon(Icons.delete_outline, color: Colors.redAccent),
-                  label: const Text('حذف التوكن من الجهاز',
-                      style: TextStyle(color: Colors.redAccent)),
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    color: Colors.redAccent,
+                  ),
+                  label: const Text(
+                    'حذف التوكن من الجهاز',
+                    style: TextStyle(color: Colors.redAccent),
+                  ),
                 ),
               ],
             ],
@@ -1788,8 +1936,8 @@ class _TokenTabState extends State<_TokenTab> {
         ],
         const SizedBox(height: 16),
         const _HintBox(
-            text:
-                '                     -----------------  KASEM  ------------------- '),
+          text: '                     -----------------  KASEM  ------------------- ',
+        ),
       ],
     );
   }
@@ -1829,14 +1977,18 @@ class _StatusBox extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: color.withValues(alpha: 0.5)),
       ),
-      child: Row(children: [
-        Icon(ok ? Icons.check_circle : Icons.error_outline, color: color),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Text(message,
-              style: const TextStyle(color: Colors.white, fontSize: 13)),
-        ),
-      ]),
+      child: Row(
+        children: [
+          Icon(ok ? Icons.check_circle : Icons.error_outline, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1854,8 +2006,10 @@ class _HintBox extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.blueAccent.withValues(alpha: 0.25)),
       ),
-      child: Text(text,
-          style: TextStyle(color: Colors.grey[400], fontSize: 12, height: 1.6)),
+      child: Text(
+        text,
+        style: TextStyle(color: Colors.grey[400], fontSize: 12, height: 1.6),
+      ),
     );
   }
 }
