@@ -4185,7 +4185,7 @@ class _WallpaperGridLoaderState extends State<_WallpaperGridLoader>
                           gridDelegate:
                               const SliverGridDelegateWithFixedCrossAxisCount(
                                 crossAxisCount: 2,
-                                childAspectRatio: 0.65,
+                                childAspectRatio: 9 / 16,
                                 crossAxisSpacing: 12,
                                 mainAxisSpacing: 12,
                               ),
@@ -4246,7 +4246,7 @@ class _WallpaperGridLoaderState extends State<_WallpaperGridLoader>
     padding: const EdgeInsets.all(16),
     gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
       crossAxisCount: 2,
-      childAspectRatio: 0.65,
+      childAspectRatio: 9 / 16,
       crossAxisSpacing: 12,
       mainAxisSpacing: 12,
     ),
@@ -4453,7 +4453,7 @@ class HomeScreen extends StatelessWidget {
     final portraitCardWidth =
         (screenWidth - (horizontalPadding * 2) - (cardSpacing * 2)) / 3;
     final cardWidth = is169 ? 285.0 : portraitCardWidth;
-    final cardHeight = is169 ? 160.0 : cardWidth / 0.6;
+    final cardHeight = is169 ? 160.0 : cardWidth * 16 / 9;
 
     return SliverToBoxAdapter(
       child: FutureBuilder<List<WallpaperModel>>(
@@ -5761,7 +5761,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
       sliver: SliverGrid(
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
-          childAspectRatio: 0.66,
+          childAspectRatio: 9 / 16,
           crossAxisSpacing: 12,
           mainAxisSpacing: 12,
         ),
